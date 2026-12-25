@@ -1,6 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Creama Ventures</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root { --bg:#06100c; --card:#0b1913; --border:#1b3b2d; --accent:#10b981; --accent-d:#059669; --text:#ecfdf5; --muted:#86efac; --dim:#6b7280; --danger:#ef4444; --warn:#f59e0b; }
+  * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  body { margin:0; background:var(--bg); color:var(--text); min-height:100vh; padding-bottom:76px; }
+  .hidden { display:none !important; }
+  .wrap { max-width:440px; margin:0 auto; padding:14px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:12px; }
+  h1,h2,h3,p { margin:0; }
+  .btn { width:100%; padding:11px 14px; border:none; border-radius:10px; font-weight:700; font-size:14px; cursor:pointer; background:var(--accent); color:#042f2e; }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .btn-sec { background:#132a20; color:var(--text); border:1px solid var(--border); }
+  .btn-sm { width:auto; padding:6px 10px; font-size:12px; border-radius:8px; }
+  input, select { width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--border); background:#07140e; color:var(--text); font-size:14px; margin-top:5px; margin-bottom:10px; outline:none; }
+  input:focus { border-color:var(--accent); }
+  label { font-size:12px; color:#a7f3d0; font-weight:600; display:block; }
+  .tabs { display:flex; gap:8px; margin-bottom:12px; }
+  .tab { flex:1; padding:9px; border-radius:10px; border:1px solid var(--border); background:#07140e; color:#a7f3d0; font-weight:600; cursor:pointer; text-align:center; font-size:13px; }
+  .tab.active { background:var(--accent); color:#042f2e; border-color:var(--accent); }
+  .hdr { position:sticky; top:0; z-index:20; background:rgba(6,16,12,.95); border-bottom:1px solid var(--border); padding:10px 14px; display:flex; align-items:center; justify-content:space-between; max-width:440px; margin:0 auto; }
+  .pill { background:#132a20; border:1px solid var(--border); padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; color:var(--muted); cursor:pointer; }
+  .marquee { background:#0d261b; border:1px solid var(--border); border-radius:10px; padding:8px 10px; font-size:12px; color:#a7f3d0; margin-bottom:12px; overflow:hidden; white-space:nowrap; }
+  .marquee span { display:inline-block; padding-left:100%; animation:mq 16s linear infinite; }
+  @keyframes mq { 0%{transform:translateX(0)} 100%{transform:translateX(-100%)} }
+  .bal { font-size:28px; font-weight:800; color:var(--accent); margin:4px 0 8px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .bnav { position:fixed; bottom:0; left:0; right:0; background:#07140e; border-top:1px solid var(--border); display:flex; justify-content:space-around; padding:8px 4px; z-index:30; }
+  .bnav button { background:none; border:none; color:#9ca3af; font-size:11px; font-weight:600; cursor:pointer; padding:4px 8px; }
+  .bnav button.active { color:var(--accent); }
+  .fab { position:fixed; right:16px; bottom:74px; z-index:35; background:var(--accent); color:#042f2e; border:none; border-radius:999px; padding:11px 16px; font-weight:800; font-size:13px; cursor:pointer; box-shadow:0 6px 18px rgba(16,185,129,.35); }
+  .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.78); z-index:60; display:flex; align-items:center; justify-content:center; padding:16px; }
+  .modal { background:var(--card); border:1px solid var(--border); border-radius:16px; width:100%; max-width:360px; padding:18px; max-height:85vh; overflow:auto; }
+  .badge { font-size:11px; padding:3px 8px; border-radius:999px; font-weight:700; }
+  .b-pending { background:#451a03; color:#fbbf24; }
+  .b-approved { background:#064e3b; color:#6ee7b7; }
+  .b-rejected { background:#450a0a; color:#fca5a5; }
+  .qrbox { text-align:center; background:#fff; padding:10px; border-radius:12px; display:inline-block; margin:8px auto; }
+  .qrbox img { width:190px; height:190px; object-fit:contain; display:block; }
+  .toast { position:fixed; top:16px; left:50%; transform:translateX(-50%); background:#065f46; color:#ecfdf5; padding:9px 16px; border-radius:999px; font-size:13px; font-weight:600; z-index:90; box-shadow:0 4px 12px rgba(0,0,0,.4); }
+</style>
+</head>
+<body>
+
+<div id="toast" class="toast hidden"></div>
+
+<!-- AUTH SCREEN (Branding strictly here) -->
+<div id="authScreen" class="wrap" style="padding-top:40px;">
+  <div style="text-align:center;margin-bottom:22px;">
+    <h1 style="font-size:26px;color:var(--accent);letter-spacing:.3px;">Creama Ventures</h1>
+    <p style="font-size:13px;color:#a7f3d0;margin-top:4px;">Smart Investment & Daily Rewards</p>
+  </div>
+  <div class="card">
+    <div class="tabs">
+      <div id="tabLogin" class="tab active" onclick="switchAuth('login')">Login</div>
+      <div id="tabReg" class="tab" onclick="switchAuth('reg')">Register</div>
+    </div>
+    <form id="loginForm" onsubmit="doLogin(event)">
+      <label>Phone Number or UID</label>
+      <input id="lUser" required placeholder="10-digit phone or IG-XXXXXX" />
+      <label>Password</label>
+      <input id="lPass" type="password" required placeholder="Enter password" />
+      <button class="btn" type="submit">Login</button>
+    </form>
+    <form id="regForm" class="hidden" onsubmit="doRegister(event)">
+      <label>Full Name</label>
+      <input id="rName" required placeholder="Your full name" />
+      <label>10-Digit Phone Number</label>
+      <input id="rPhone" required maxlength="10" pattern="[0-9]{10}" placeholder="e.g. 9876543210" />
+      <label>Password</label>
+      <input id="rPass" type="password" required minlength="4" placeholder="Min 4 characters" />
+      <label>Referral Code (Optional)</label>
+      <input id="rRef" placeholder="IG-XXXXXX" />
+      <button class="btn" type="submit">Create Account</button>
+    </form>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="appScreen" class="hidden">
+  <div class="hdr">
+    <div class="pill" onclick="copyText(currentUser.uid,'UID Copied!')">UID: <span id="hdrUid"></span> ⧉</div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <div class="pill" onclick="showTab('deposit')">₹<span id="hdrBal">0</span></div>
+      <button class="btn btn-sec btn-sm" onclick="openModal('termsModal')">i</button>
+      <button class="btn btn-sec btn-sm" onclick="doLogout()">Out</button>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <!-- HOME -->
+    <div id="view-home">
+      <div class="marquee"><span id="noticeTxt">Welcome to the platform!</span></div>
+      <div class="card">
+        <p style="font-size:12px;color:#a7f3d0;">Available Wallet Balance</p>
+        <div class="bal">₹<span id="homeBal">0.00</span></div>
+        <div class="grid3">
+          <button class="btn btn-sm" onclick="showTab('deposit')">Deposit</button>
+          <button class="btn btn-sec btn-sm" onclick="showTab('withdraw')">Withdraw</button>
+          <button class="btn btn-sec btn-sm" onclick="showTab('plans')">Plans</button>
+        </div>
+      </div>
+      <div class="card">
+        <h3 style="font-size:14px;margin-bottom:8px;">Active Investments (<span id="actCnt">0</span>)</h3>
+        <div id="homeInvList" style="font-size:13px;color:#9ca3af;">No active plans yet.</div>
+      </div>
+    </div>
+
+    <!-- PLANS -->
+    <div id="view-plans" class="hidden">
+      <h2 style="font-size:16px;margin-bottom:10px;">Investment Plans</h2>
+      <div id="plansList"></div>
+      <h2 style="font-size:16px;margin:14px 0 10px;">My Active Plans</h2>
+      <div id="myInvList"></div>
+    </div>
+
+    <!-- DEPOSIT -->
+    <div id="view-deposit" class="hidden">
+      <div class="card" style="text-align:center;">
+        <h3 style="font-size:15px;">Scan QR to Deposit</h3>
+        <p style="font-size:11px;color:#a7f3d0;margin:4px 0;">Minimum deposit: <b>₹300</b></p>
+        <div id="qrContainer" style="margin:8px 0;color:#9ca3af;font-size:12px;">QR not uploaded yet by Admin.</div>
+        <div id="qrTypeLbl" style="font-size:11px;color:#6ee7b7;"></div>
+      </div>
+      <div class="card">
+        <form onsubmit="submitDeposit(event)">
+          <label>Deposit Amount (₹, Min 300)</label>
+          <input id="dAmt" type="number" min="300" required placeholder="300" />
+          <label>12-Digit UTR / Transaction ID</label>
+          <input id="dUtr" required placeholder="Enter UTR number" />
+          <label>Payment Screenshot</label>
+          <input id="dFile" type="file" accept="image/*" required />
+          <button class="btn" type="submit" id="dBtn">Submit Deposit Request</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- WITHDRAW -->
+    <div id="view-withdraw" class="hidden">
+      <div id="winWarn" class="card hidden" style="border-color:var(--warn);color:#fde68a;font-size:12px;">
+        Withdrawals are open strictly between <b>10:00 AM and 10:00 PM IST</b>.
+      </div>
+      <div class="card">
+        <div class="tabs">
+          <div id="wtUpi" class="tab active" onclick="switchW('upi')">UPI</div>
+          <div id="wtBank" class="tab" onclick="switchW('bank')">Bank Account</div>
+        </div>
+        <form onsubmit="submitWithdraw(event)">
+          <label>Amount (₹, Min 200)</label>
+          <input id="wAmt" type="number" min="200" required placeholder="200" />
+          <div id="wUpiFields">
+            <label>UPI ID</label>
+            <input id="wUpiId" placeholder="name@upi" />
+          </div>
+          <div id="wBankFields" class="hidden">
+            <label>Account Holder Name</label>
+            <input id="wHolder" placeholder="Full Name" />
+            <label>Bank Name</label>
+            <input id="wBank" placeholder="e.g. SBI, HDFC" />
+            <label>Account Number</label>
+            <input id="wAcc" placeholder="Account Number" />
+            <label>IFSC Code</label>
+            <input id="wIfsc" placeholder="SBIN0001234" />
+          </div>
+          <button class="btn" type="submit" id="wBtn">Request Withdrawal</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div id="view-profile" class="hidden">
+      <div class="card">
+        <h3 id="pName" style="font-size:16px;"></h3>
+        <p style="font-size:13px;color:#a7f3d0;margin:4px 0;">Phone: <span id="pPhone"></span></p>
+        <p style="font-size:13px;color:#a7f3d0;">UID: <b id="pUid"></b></p>
+        <button class="btn btn-sec btn-sm" style="margin-top:8px;" onclick="copyRef()">Copy Referral Link</button>
+      </div>
+      <div class="card">
+        <h3 style="font-size:14px;margin-bottom:8px;">Recent Ledger</h3>
+        <div id="ledgerList" style="font-size:12px;"></div>
+      </div>
+      <div class="card">
+        <h3 style="font-size:14px;margin-bottom:8px;">Change Password</h3>
+        <form onsubmit="changePass(event)">
+          <input id="npPass" type="password" minlength="4" required placeholder="New Password" />
+          <button class="btn btn-sec" type="submit">Update Password</button>
+        </form>
+      </div>
+      <button class="btn" style="background:var(--danger);color:#fff;" onclick="doLogout()">Logout</button>
+    </div>
+  </div>
+
+  <!-- FLOATING SUPPORT FAB -->
+  <button class="fab" onclick="openSupport()">Support</button>
+
+  <!-- BOTTOM NAV -->
+  <div class="bnav">
+    <button id="nb-home" class="active" onclick="showTab('home')">Home</button>
+    <button id="nb-plans" onclick="showTab('plans')">Plans</button>
+    <button id="nb-deposit" onclick="showTab('deposit')">Deposit</button>
+    <button id="nb-withdraw" onclick="showTab('withdraw')">Withdraw</button>
+    <button id="nb-profile" onclick="showTab('profile')">Profile</button>
+  </div>
+</div>
+
+<!-- SUPPORT MODAL -->
+<div id="supportModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('supportModal')">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3>Official Support</h3>
+      <button class="btn btn-sec btn-sm" onclick="closeModal('supportModal')">X</button>
+    </div>
+    <p style="font-size:13px;color:#a7f3d0;margin-bottom:14px;">Updates aur instant help ke liye connect karein:</p>
+    <a id="waLink" href="#" target="_blank" rel="noopener" class="btn" style="display:block;text-align:center;text-decoration:none;background:#16a34a;color:#fff;margin-bottom:10px;">WhatsApp Support</a>
+    <a id="tgLink" href="#" target="_blank" rel="noopener" class="btn" style="display:block;text-align:center;text-decoration:none;background:#0284c7;color:#fff;">Telegram Channel</a>
+  </div>
+</div>
+
+<!-- TERMS MODAL -->
+<div id="termsModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('termsModal')">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <h3>Terms & Conditions</h3>
+      <button class="btn btn-sec btn-sm" onclick="closeModal('termsModal')">X</button>
+    </div>
+    <ul style="font-size:12px;color:#d1fae5;padding-left:18px;line-height:1.6;">
+      <li>Minimum deposit is ₹300 with valid UTR and screenshot.</li>
+      <li>Minimum withdrawal is ₹200 (10:00 AM – 10:00 PM IST only).</li>
+      <li>All deposit and withdrawal requests require manual Admin verification.</li>
+      <li>Plan principal is non-refundable; rewards accrue daily as per active plan.</li>
+    </ul>
+  </div>
+</div>
+
 <script>
-  const SUPABASE_URL = 'https://gqkmlwcpljbchjwklzjo.supabase.co';
-  const SUPABASE_ANON_KEY = 'sb_publishable_iK-7Uqr4KRZ8tlcaORlu3g_Bf5OhIRW';
-  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const SUPABASE_URL = 'https://gqkmlwcpljbchjwklzjo.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_iK-7Uqr4KRZ8tlcaORlu3g_Bf5OhIRW';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+let currentUser = null, appSettings = {}, wMethod = 'upi';
+
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),2600); }
+function openModal(id){ document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id){ document.getElementById(id).classList.add('hidden'); }
+function copyText(txt,msg){ navigator.clipboard?.writeText(txt); toast(msg||'Copied!'); }
+function switchAuth(m){
+  document.getElementById('loginForm').classList.toggle('hidden',m!=='login');
+  document.getElementById('regForm').classList.toggle('hidden',m!=='reg');
+  document.getElementById('tabLogin').classList.toggle('active',m==='login');
+  document.getElementById('tabReg').classList.toggle('active',m==='reg');
+}
+function showTab(t){
+  ['home','plans','deposit','withdraw','profile'].forEach(k=>{
+    document.getElementById('view-'+k).classList.toggle('hidden',k!==t);
+    document.getElementById('nb-'+k).classList.toggle('active',k===t);
+  });
+  if(t==='plans') loadPlans();
+  if(t==='deposit') loadQR();
+  if(t==='withdraw') checkWindow();
+  if(t==='profile') loadLedger();
+}
+function switchW(m){
+  wMethod=m;
+  document.getElementById('wtUpi').classList.toggle('active',m==='upi');
+  document.getElementById('wtBank').classList.toggle('active',m==='bank');
+  document.getElementById('wUpiFields').classList.toggle('hidden',m!=='upi');
+  document.getElementById('wBankFields').classList.toggle('hidden',m!=='bank');
+}
+function checkWindow(){
+  const now=new Date(), ist=new Date(now.toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
+  const h=ist.getHours(), ok=(h>=10 && h<22);
+  document.getElementById('winWarn').classList.toggle('hidden',ok);
+  document.getElementById('wBtn').disabled=!ok;
+}
+function genUID(){ return 'IG-'+Math.floor(100000+Math.random()*900000); }
+
+async function doRegister(e){
+  e.preventDefault();
+  const name=rName.value.trim(), phone=rPhone.value.trim(), password=rPass.value, referred_by=rRef.value.trim()||null;
+  const uid=genUID();
+  const {data,error}=await sb.from('users').insert({uid,name,phone,password,referred_by,wallet_balance:0}).select().single();
+  if(error) return toast(error.message.includes('unique')?'Phone already registered!':error.message);
+  currentUser=data; localStorage.setItem('cv_uid',data.uid); enterApp(); toast('Registered! UID: '+uid);
+}
+async function doLogin(e){
+  e.preventDefault();
+  const u=lUser.value.trim(), p=lPass.value;
+  const col=u.startsWith('IG-')?'uid':'phone';
+  const {data,error}=await sb.from('users').select('*').eq(col,u).eq('password',p).maybeSingle();
+  if(error||!data) return toast('Invalid credentials');
+  currentUser=data; localStorage.setItem('cv_uid',data.uid); enterApp();
+}
+function doLogout(){ localStorage.removeItem('cv_uid'); currentUser=null; location.reload(); }
+
+async function enterApp(){
+  document.getElementById('authScreen').classList.add('hidden');
+  document.getElementById('appScreen').classList.remove('hidden');
+  const {data:s}=await sb.from('settings').select('*').eq('id',1).maybeSingle();
+  if(s){ appSettings=s; document.getElementById('noticeTxt').textContent=s.notice||'Welcome!'; }
+  await refreshUser();
+  loadPlans();
+  showTab('home');
+}
+async function refreshUser(){
+  if(!currentUser) return;
+  const {data}=await sb.from('users').select('*').eq('uid',currentUser.uid).single();
+  if(data){
+    currentUser=data;
+    hdrUid.textContent=data.uid; hdrBal.textContent=Number(data.wallet_balance||0).toFixed(0);
+    homeBal.textContent=Number(data.wallet_balance||0).toFixed(2);
+    pName.textContent=data.name; pPhone.textContent=data.phone; pUid.textContent=data.uid;
+  }
+}
+async function loadQR(){
+  await refreshUser();
+  const url=currentUser.custom_qr_url||appSettings.global_qr_url||'';
+  if(url){
+    qrContainer.innerHTML=`<div class="qrbox"><img src="${url}" alt="QR" /></div>`;
+    qrTypeLbl.textContent=currentUser.custom_qr_url?'Assigned Personal QR':'Official Global QR';
+  } else {
+    qrContainer.textContent='QR not uploaded yet by Admin.'; qrTypeLbl.textContent='';
+  }
+}
+async function submitDeposit(e){
+  e.preventDefault();
+  const amt=Number(dAmt.value), utr=dUtr.value.trim(), file=dFile.files[0];
+  if(amt<300) return toast('Min deposit ₹300');
+  dBtn.disabled=true; dBtn.textContent='Uploading...';
+  let shot='';
+  if(file){
+    const path=`deposits/${currentUser.uid}_${Date.now()}.jpg`;
+    const {error:upErr}=await sb.storage.from('uploads').upload(path,file);
+    if(!upErr) shot=sb.storage.from('uploads').getPublicUrl(path).data.publicUrl;
+  }
+  const {error}=await sb.from('deposits').insert({uid:currentUser.uid,amount:amt,utr,screenshot_url:shot,qr_type:currentUser.custom_qr_url?'custom':'global',status:'pending'});
+  dBtn.disabled=false; dBtn.textContent='Submit Deposit Request';
+  if(error) return toast(error.message);
+  toast('Deposit submitted! Pending approval.'); e.target.reset();
+}
+async function submitWithdraw(e){
+  e.preventDefault();
+  const amt=Number(wAmt.value);
+  if(amt<200) return toast('Min withdrawal ₹200');
+  if(amt>Number(currentUser.wallet_balance)) return toast('Insufficient balance');
+  const payload={uid:currentUser.uid,method:wMethod,amount:amt,status:'pending'};
+  if(wMethod==='upi'){ payload.upi_id=wUpiId.value.trim(); if(!payload.upi_id) return toast('Enter UPI ID'); }
+  else { payload.holder_name=wHolder.value.trim(); payload.bank_name=wBank.value.trim(); payload.account_number=wAcc.value.trim(); payload.ifsc=wIfsc.value.trim(); if(!payload.account_number) return toast('Enter bank details'); }
+  const {error}=await sb.from('withdrawals').insert(payload);
+  if(error) return toast(error.message);
+  toast('Withdrawal requested!'); e.target.reset();
+}
+async function loadPlans(){
+  const {data:prods}=await sb.from('products').select('*').eq('active',true).order('price');
+  plansList.innerHTML=(prods&&prods.length)?prods.map(p=>`
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;"><b>${p.name}</b><b style="color:var(--accent);">₹${p.price}</b></div>
+      <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">Daily: ${p.daily_pct}% (₹${(p.price*p.daily_pct/100).toFixed(0)}/day) • ${p.duration_days} Days</p>
+      <button class="btn btn-sm" onclick="buyPlan('${p.id}','${p.name}',${p.price},${p.daily_pct},${p.duration_days})">Buy Plan</button>
+    </div>`).join(''):'<div class="card" style="font-size:13px;color:#9ca3af;">No plans available yet.</div>';
+
+  const {data:invs}=await sb.from('investments').select('*').eq('uid',currentUser.uid).order('created_at',{ascending:false});
+  actCnt.textContent=invs?invs.length:0;
+  const html=(invs&&invs.length)?invs.map(i=>{
+    const hrs=(Date.now()-new Date(i.last_claim_at).getTime())/36e5;
+    const can=hrs>=24 && i.days_claimed<i.duration_days;
+    return `<div class="card">
+      <div style="display:flex;justify-content:space-between;"><b>${i.product_name}</b><span style="font-size:12px;color:#6ee7b7;">Day ${i.days_claimed}/${i.duration_days}</span></div>
+      <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">Daily Reward: ₹${i.daily_reward}</p>
+      <button class="btn btn-sm" ${can?'':'disabled'} onclick="claimReward('${i.id}',${i.daily_reward},${i.days_claimed})">${can?'Claim ₹'+i.daily_reward:'Next claim after 24h'}</button>
+    </div>`;
+  }).join(''):'<div style="font-size:13px;color:#9ca3af;">No active plans yet.</div>';
+  myInvList.innerHTML=html; homeInvList.innerHTML=html;
+}
+async function buyPlan(id,name,price,pct,days){
+  if(Number(currentUser.wallet_balance)<price) return toast('Insufficient wallet balance');
+  const newBal=Number(currentUser.wallet_balance)-price;
+  await sb.from('users').update({wallet_balance:newBal}).eq('uid',currentUser.uid);
+  await sb.from('investments').insert({uid:currentUser.uid,product_id:id,product_name:name,amount:price,daily_reward:price*pct/100,duration_days:days,days_claimed:0});
+  await refreshUser(); loadPlans(); toast('Plan Activated!');
+}
+async function claimReward(invId,reward,claimed){
+  const newBal=Number(currentUser.wallet_balance)+Number(reward);
+  await sb.from('users').update({wallet_balance:newBal}).eq('uid',currentUser.uid);
+  await sb.from('investments').update({days_claimed:claimed+1,last_claim_at:new Date().toISOString()}).eq('id',invId);
+  await refreshUser(); loadPlans(); toast('Claimed ₹'+reward);
+}
+async function loadLedger(){
+  const {data:d}=await sb.from('deposits').select('amount,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(10);
+  const {data:w}=await sb.from('withdrawals').select('amount,method,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(10);
+  const rows=[...(d||[]).map(x=>({t:'Deposit',a:x.amount,s:x.status})),...(w||[]).map(x=>({t:'Withdraw ('+x.method.toUpperCase()+')',a:x.amount,s:x.status}))];
+  ledgerList.innerHTML=rows.length?rows.map(r=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span>${r.t} ₹${r.a}</span><span class="badge b-${r.s}">${r.s}</span></div>`).join(''):'No transactions yet.';
+}
+async function changePass(e){
+  e.preventDefault();
+  await sb.from('users').update({password:npPass.value}).eq('uid',currentUser.uid);
+  toast('Password updated'); e.target.reset();
+}
+function copyRef(){ copyText(location.origin+location.pathname+'?ref='+currentUser.uid,'Referral link copied!'); }
+function openSupport(){
+  const wa=appSettings.whatsapp_link||'#', tg=appSettings.telegram_link||'#';
+  waLink.href=wa; tgLink.href=tg;
+  waLink.style.opacity=wa==='#'?'.5':'1'; tgLink.style.opacity=tg==='#'?'.5':'1';
+  openModal('supportModal');
+}
+
+(async()=>{
+  const ref=new URLSearchParams(location.search).get('ref'); if(ref) rRef.value=ref;
+  const saved=localStorage.getItem('cv_uid');
+  if(saved){
+    const {data}=await sb.from('users').select('*').eq('uid',saved).maybeSingle();
+    if(data){ currentUser=data; enterApp(); }
+  }
+})();
 </script>
+</body>
+</html>
