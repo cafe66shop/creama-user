@@ -20,8 +20,8 @@
   input, select { width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--border); background:#07140e; color:var(--text); font-size:14px; margin-top:5px; margin-bottom:10px; outline:none; }
   input:focus { border-color:var(--accent); }
   label { font-size:12px; color:#a7f3d0; font-weight:600; display:block; }
-  .tabs { display:flex; gap:8px; margin-bottom:12px; }
-  .tab { flex:1; padding:9px; border-radius:10px; border:1px solid var(--border); background:#07140e; color:#a7f3d0; font-weight:600; cursor:pointer; text-align:center; font-size:13px; }
+  .tabs { display:flex; gap:6px; margin-bottom:12px; }
+  .tab { flex:1; min-width:0; padding:8px 6px; border-radius:10px; border:1px solid var(--border); background:#07140e; color:#a7f3d0; font-weight:600; cursor:pointer; text-align:center; font-size:12px; white-space:nowrap; }
   .tab.active { background:var(--accent); color:#042f2e; border-color:var(--accent); }
   .hdr { position:sticky; top:0; z-index:20; background:rgba(6,16,12,.95); border-bottom:1px solid var(--border); padding:10px 14px; display:flex; align-items:center; justify-content:space-between; max-width:440px; margin:0 auto; }
   .pill { background:#132a20; border:1px solid var(--border); padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; color:var(--muted); cursor:pointer; }
@@ -42,14 +42,14 @@
   .b-rejected { background:#450a0a; color:#fca5a5; }
   .qrbox { text-align:center; background:#fff; padding:10px; border-radius:12px; display:inline-block; margin:8px auto; }
   .qrbox img { width:190px; height:190px; object-fit:contain; display:block; }
-  .toast { position:fixed; top:16px; left:50%; transform:translateX(-50%); background:#065f46; color:#ecfdf5; padding:9px 16px; border-radius:999px; font-size:13px; font-weight:600; z-index:90; box-shadow:0 4px 12px rgba(0,0,0,.4); }
+  .toast { position:fixed; top:16px; left:50%; transform:translateX(-50%); background:#065f46; color:#ecfdf5; padding:9px 16px; border-radius:999px; font-size:13px; font-weight:600; z-index:90; box-shadow:0 4px 12px rgba(0,0,0,.4); max-width:90%; text-align:center; }
 </style>
 </head>
 <body>
 
 <div id="toast" class="toast hidden"></div>
 
-<!-- AUTH SCREEN (Branding strictly here) -->
+<!-- AUTH SCREEN -->
 <div id="authScreen" class="wrap" style="padding-top:40px;">
   <div style="text-align:center;margin-bottom:22px;">
     <h1 style="font-size:26px;color:var(--accent);letter-spacing:.3px;">Creama Ventures</h1>
@@ -65,7 +65,7 @@
       <input id="lUser" required placeholder="10-digit phone or IG-XXXXXX" />
       <label>Password</label>
       <input id="lPass" type="password" required placeholder="Enter password" />
-      <button class="btn" type="submit">Login</button>
+      <button class="btn" type="submit" id="lBtn">Login</button>
     </form>
     <form id="regForm" class="hidden" onsubmit="doRegister(event)">
       <label>Full Name</label>
@@ -76,7 +76,7 @@
       <input id="rPass" type="password" required minlength="4" placeholder="Min 4 characters" />
       <label>Referral Code (Optional)</label>
       <input id="rRef" placeholder="IG-XXXXXX" />
-      <button class="btn" type="submit">Create Account</button>
+      <button class="btn" type="submit" id="rBtn">Create Account</button>
     </form>
   </div>
 </div>
@@ -244,7 +244,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null, appSettings = {}, wMethod = 'upi';
 
-function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),2600); }
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),3200); }
 function openModal(id){ document.getElementById(id).classList.remove('hidden'); }
 function closeModal(id){ document.getElementById(id).classList.add('hidden'); }
 function copyText(txt,msg){ navigator.clipboard?.writeText(txt); toast(msg||'Copied!'); }
@@ -281,34 +281,45 @@ function genUID(){ return 'IG-'+Math.floor(100000+Math.random()*900000); }
 
 async function doRegister(e){
   e.preventDefault();
-  const name=rName.value.trim(), phone=rPhone.value.trim(), password=rPass.value, referred_by=rRef.value.trim()||null;
-  const uid=genUID();
-  const {data,error}=await sb.from('users').insert({uid,name,phone,password,referred_by,wallet_balance:0}).select().single();
-  if(error) return toast(error.message.includes('unique')?'Phone already registered!':error.message);
-  currentUser=data; localStorage.setItem('cv_uid',data.uid); enterApp(); toast('Registered! UID: '+uid);
+  rBtn.disabled=true; rBtn.textContent='Creating...';
+  try {
+    const name=rName.value.trim(), phone=rPhone.value.trim(), password=rPass.value, referred_by=rRef.value.trim()||null;
+    const uid=genUID();
+    const {data,error}=await sb.from('users').insert({uid,name,phone,password,referred_by,wallet_balance:0}).select().single();
+    if(error) toast(error.message.includes('unique')?'Phone already registered!':error.message);
+    else { currentUser=data; localStorage.setItem('cv_uid',data.uid); enterApp(); toast('Registered! UID: '+uid); }
+  } catch(err){ toast('Network error: '+err.message); }
+  rBtn.disabled=false; rBtn.textContent='Create Account';
 }
 async function doLogin(e){
   e.preventDefault();
-  const u=lUser.value.trim(), p=lPass.value;
-  const col=u.startsWith('IG-')?'uid':'phone';
-  const {data,error}=await sb.from('users').select('*').eq(col,u).eq('password',p).maybeSingle();
-  if(error||!data) return toast('Invalid credentials');
-  currentUser=data; localStorage.setItem('cv_uid',data.uid); enterApp();
+  lBtn.disabled=true; lBtn.textContent='Logging in...';
+  try {
+    const u=lUser.value.trim(), p=lPass.value;
+    const col=u.startsWith('IG-')?'uid':'phone';
+    const {data,error}=await sb.from('users').select('*').eq(col,u).eq('password',p).maybeSingle();
+    if(error) toast(error.message);
+    else if(!data) toast('Invalid credentials');
+    else { currentUser=data; localStorage.setItem('cv_uid',data.uid); enterApp(); }
+  } catch(err){ toast('Network error: '+err.message); }
+  lBtn.disabled=false; lBtn.textContent='Login';
 }
 function doLogout(){ localStorage.removeItem('cv_uid'); currentUser=null; location.reload(); }
 
 async function enterApp(){
   document.getElementById('authScreen').classList.add('hidden');
   document.getElementById('appScreen').classList.remove('hidden');
-  const {data:s}=await sb.from('settings').select('*').eq('id',1).maybeSingle();
-  if(s){ appSettings=s; document.getElementById('noticeTxt').textContent=s.notice||'Welcome!'; }
+  try {
+    const {data:s}=await sb.from('settings').select('*').eq('id',1).maybeSingle();
+    if(s){ appSettings=s; document.getElementById('noticeTxt').textContent=s.notice||'Welcome!'; }
+  } catch(e){}
   await refreshUser();
   loadPlans();
   showTab('home');
 }
 async function refreshUser(){
   if(!currentUser) return;
-  const {data}=await sb.from('users').select('*').eq('uid',currentUser.uid).single();
+  const {data}=await sb.from('users').select('*').eq('uid',currentUser.uid).maybeSingle();
   if(data){
     currentUser=data;
     hdrUid.textContent=data.uid; hdrBal.textContent=Number(data.wallet_balance||0).toFixed(0);
@@ -412,8 +423,10 @@ function openSupport(){
   const ref=new URLSearchParams(location.search).get('ref'); if(ref) rRef.value=ref;
   const saved=localStorage.getItem('cv_uid');
   if(saved){
-    const {data}=await sb.from('users').select('*').eq('uid',saved).maybeSingle();
-    if(data){ currentUser=data; enterApp(); }
+    try {
+      const {data}=await sb.from('users').select('*').eq('uid',saved).maybeSingle();
+      if(data){ currentUser=data; enterApp(); }
+    } catch(e){}
   }
 })();
 </script>
