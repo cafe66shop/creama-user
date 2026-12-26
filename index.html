@@ -30,6 +30,9 @@
   @keyframes mq { 0%{transform:translateX(0)} 100%{transform:translateX(-100%)} }
   .bal { font-size:28px; font-weight:800; color:var(--accent); margin:4px 0 8px; }
   .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .qty-box { display:inline-flex; align-items:center; gap:8px; background:#07140e; border:1px solid var(--border); border-radius:8px; padding:4px 8px; }
+  .qty-btn { width:26px; height:26px; border:none; border-radius:6px; background:#132a20; color:var(--accent); font-weight:800; font-size:15px; cursor:pointer; }
+  .qty-val { min-width:22px; text-align:center; font-weight:700; font-size:13px; }
   .bnav { position:fixed; bottom:0; left:0; right:0; background:#07140e; border-top:1px solid var(--border); display:flex; justify-content:space-around; padding:8px 4px; z-index:30; }
   .bnav button { background:none; border:none; color:#9ca3af; font-size:11px; font-weight:600; cursor:pointer; padding:4px 8px; }
   .bnav button.active { color:var(--accent); }
@@ -243,6 +246,7 @@ const SUPABASE_ANON_KEY = 'sb_publishable_5a1O_FEjev9VzLThYX5WEA_BeXxOmvk';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null, appSettings = {}, wMethod = 'upi';
+const planQty = {};
 
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),3200); }
 function openModal(id){ document.getElementById(id).classList.remove('hidden'); }
@@ -378,14 +382,41 @@ async function submitWithdraw(e){
   if(error) return toast(error.message);
   toast('Withdrawal requested!'); e.target.reset();
 }
+function changeQty(id, delta){
+  const cur = planQty[id] || 1;
+  planQty[id] = Math.max(1, Math.min(100, cur + delta));
+  const el = document.getElementById('qty-' + id);
+  const tot = document.getElementById('tot-' + id);
+  const price = Number(el?.dataset.price || 0);
+  if(el) el.textContent = planQty[id];
+  if(tot) tot.textContent = (price * planQty[id]).toFixed(0);
+}
 async function loadPlans(){
   const {data:prods}=await sb.from('products').select('*').eq('active',true).order('price');
-  plansList.innerHTML=(prods&&prods.length)?prods.map(p=>`
-    <div class="card">
-      <div style="display:flex;justify-content:space-between;"><b>${p.name}</b><b style="color:var(--accent);">₹${p.price}</b></div>
-      <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">Daily: ${p.daily_pct}% (₹${(p.price*p.daily_pct/100).toFixed(2)}/day) • ${p.duration_days} Days</p>
-      <button class="btn btn-sm" onclick="buyPlan('${p.id}','${p.name}',${p.price},${p.daily_pct},${p.duration_days})">Buy Plan</button>
-    </div>`).join(''):'<div class="card" style="font-size:13px;color:#9ca3af;">No plans available yet.</div>';
+  plansList.innerHTML=(prods&&prods.length)?prods.map(p=>{
+    const q = planQty[p.id] || 1;
+    const dailyOne = p.price * p.daily_pct / 100;
+    return `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <b>${p.name}</b>
+          <b style="color:var(--accent);">₹${p.price} / unit</b>
+        </div>
+        <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">
+          Daily: ${p.daily_pct}% (₹${dailyOne.toFixed(2)}/unit/day) • ${p.duration_days} Days
+        </p>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
+          <div class="qty-box">
+            <button type="button" class="qty-btn" onclick="changeQty('${p.id}',-1)">-</button>
+            <span id="qty-${p.id}" class="qty-val" data-price="${p.price}">${q}</span>
+            <button type="button" class="qty-btn" onclick="changeQty('${p.id}',1)">+</button>
+          </div>
+          <button class="btn btn-sm" onclick="buyPlan('${p.id}','${p.name}',${p.price},${p.daily_pct},${p.duration_days})">
+            Buy (₹<span id="tot-${p.id}">${(p.price*q).toFixed(0)}</span>)
+          </button>
+        </div>
+      </div>`;
+  }).join(''):'<div class="card" style="font-size:13px;color:#9ca3af;">No plans available yet.</div>';
 
   const {data:invs}=await sb.from('investments').select('*').eq('uid',currentUser.uid).order('created_at',{ascending:false});
   actCnt.textContent=invs?invs.length:0;
@@ -402,11 +433,19 @@ async function loadPlans(){
 }
 async function buyPlan(id,name,price,pct,days){
   await refreshUser();
-  if(Number(currentUser.wallet_balance)<price) return toast('Insufficient wallet balance');
-  const newBal=Number((Number(currentUser.wallet_balance)-Number(price)).toFixed(2));
+  const qty = Math.max(1, Number(planQty[id] || 1));
+  const totalPrice = Number((Number(price) * qty).toFixed(2));
+  if(Number(currentUser.wallet_balance)<totalPrice) return toast('Insufficient wallet balance (Required: ₹'+totalPrice+')');
+  const newBal=Number((Number(currentUser.wallet_balance)-totalPrice).toFixed(2));
+  const dailyReward=Number(((Number(price)*Number(pct)/100)*qty).toFixed(2));
   await sb.from('users').update({wallet_balance:newBal}).eq('uid',currentUser.uid);
-  await sb.from('investments').insert({uid:currentUser.uid,product_id:id,product_name:name,amount:Number(price),daily_reward:Number((price*pct/100).toFixed(2)),duration_days:days,days_claimed:0});
-  await refreshUser(); loadPlans(); toast('Plan Activated!');
+  await sb.from('investments').insert({
+    uid:currentUser.uid, product_id:id,
+    product_name:qty>1?`${name} x${qty}`:name,
+    amount:totalPrice, daily_reward:dailyReward, duration_days:days, days_claimed:0
+  });
+  planQty[id]=1;
+  await refreshUser(); loadPlans(); toast(`Activated ${qty}x ${name}!`);
 }
 async function claimReward(invId,reward,claimed){
   await refreshUser();
