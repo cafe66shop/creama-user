@@ -36,6 +36,7 @@
   .hidden { display:none !important; }
   .wrap { max-width:440px; margin:0 auto; padding:14px; }
   .card {
+    position:relative;
     background:var(--card);
     border:1px solid var(--border);
     border-radius:14px;
@@ -62,6 +63,10 @@
   @keyframes mq { 0%{transform:translateX(0)} 100%{transform:translateX(-100%)} }
   .bal { font-size:28px; font-weight:800; color:var(--gold); margin:4px 0 8px; }
   .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .plan-top { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
+  .corner-img { width:58px; height:58px; border-radius:12px; object-fit:cover; border:1px solid var(--border); background:#07140e; flex-shrink:0; }
+  .meta-strip { display:flex; justify-content:space-between; gap:8px; background:rgba(7,20,14,0.8); border:1px solid rgba(27,59,45,0.75); border-radius:10px; padding:8px 10px; margin-top:8px; font-size:11px; color:var(--muted); }
+  .meta-strip b { color:var(--gold); display:block; font-size:13px; margin-top:2px; }
   .qty-box { display:inline-flex; align-items:center; gap:8px; background:rgba(7,20,14,0.9); border:1px solid var(--border); border-radius:8px; padding:4px 8px; }
   .qty-btn { width:26px; height:26px; border:none; border-radius:6px; background:#132a20; color:var(--gold); font-weight:800; font-size:15px; cursor:pointer; }
   .qty-val { min-width:22px; text-align:center; font-weight:700; font-size:13px; }
@@ -438,32 +443,50 @@ function changeQty(id, delta){
   planQty[id] = Math.max(1, Math.min(100, cur + delta));
   const el = document.getElementById('qty-' + id);
   const tot = document.getElementById('tot-' + id);
+  const ret = document.getElementById('ret-' + id);
   const price = Number(el?.dataset.price || 0);
+  const pct = Number(el?.dataset.pct || 0);
+  const days = Number(el?.dataset.days || 0);
   if(el) el.textContent = planQty[id];
   if(tot) tot.textContent = (price * planQty[id]).toFixed(0);
+  if(ret) ret.textContent = ((price * pct / 100) * days * planQty[id]).toFixed(0);
 }
 async function loadPlans(){
   const {data:prods}=await sb.from('products').select('*').eq('active',true).order('price');
   plansList.innerHTML=(prods&&prods.length)?prods.map(p=>{
     const q = planQty[p.id] || 1;
-    const dailyOne = p.price * p.daily_pct / 100;
+    const price = Number(p.price || 0);
+    const pct = Number(p.daily_pct || 0);
+    const days = Number(p.duration_days || 25);
+    const dailyOne = price * pct / 100;
+    const totalReturn = dailyOne * days * q;
+    const cornerImg = p.image_url
+      ? `<img src="${p.image_url}" class="corner-img" alt="${p.name}" />`
+      : `<div class="corner-img" style="display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--muted);">PLAN</div>`;
+
     return `
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <b>${p.name}</b>
-          <b style="color:var(--gold);">₹${p.price} / unit</b>
+        <div class="plan-top">
+          <div>
+            <b>${p.name}</b>
+            <p style="font-size:12px;color:var(--muted);margin-top:4px;">
+              ₹${price} / unit • ${pct}%/day • ${days} Days
+            </p>
+          </div>
+          ${cornerImg}
         </div>
-        <p style="font-size:12px;color:var(--muted);margin:6px 0;">
-          Daily: ${p.daily_pct}% (₹${dailyOne.toFixed(2)}/unit/day) • ${p.duration_days} Days Cycle
-        </p>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
+        <div class="meta-strip">
+          <div>Daily Reward<b>₹${(dailyOne * q).toFixed(0)}</b></div>
+          <div>Total Milega<b>₹<span id="ret-${p.id}">${totalReturn.toFixed(0)}</span></b></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;">
           <div class="qty-box">
             <button type="button" class="qty-btn" onclick="changeQty('${p.id}',-1)">-</button>
-            <span id="qty-${p.id}" class="qty-val" data-price="${p.price}">${q}</span>
+            <span id="qty-${p.id}" class="qty-val" data-price="${price}" data-pct="${pct}" data-days="${days}">${q}</span>
             <button type="button" class="qty-btn" onclick="changeQty('${p.id}',1)">+</button>
           </div>
-          <button class="btn btn-sm" onclick="buyPlan('${p.id}','${p.name}',${p.price},${p.daily_pct},${p.duration_days})">
-            Buy (₹<span id="tot-${p.id}">${(p.price*q).toFixed(0)}</span>)
+          <button class="btn btn-sm" onclick="buyPlan('${p.id}','${p.name}',${price},${pct},${days})">
+            Buy (₹<span id="tot-${p.id}">${(price*q).toFixed(0)}</span>)
           </button>
         </div>
       </div>`;
@@ -477,6 +500,7 @@ async function loadPlans(){
     const claimed = Number(i.days_claimed || 0);
     const pctDone = Math.min(100, Math.round((claimed / duration) * 100));
     const isMatured = claimed >= duration;
+    const totalExpected = Number(i.daily_reward || 0) * duration;
 
     const startMs = new Date(i.created_at || Date.now()).getTime();
     const maturityMs = startMs + duration * 86400000;
@@ -506,7 +530,7 @@ async function loadPlans(){
       </div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
         <span>Cycle: Day ${claimed}/${duration} (${pctDone}%)</span>
-        <span>Daily: ₹${i.daily_reward}</span>
+        <span>Total: ₹${totalExpected.toFixed(0)}</span>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:#9ca3af;margin:4px 0 8px;">
         <span>Start: ${startStr}</span>
