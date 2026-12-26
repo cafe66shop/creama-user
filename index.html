@@ -6,41 +6,73 @@
 <title>Creama Ventures</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-  :root { --bg:#06100c; --card:#0b1913; --border:#1b3b2d; --accent:#10b981; --accent-d:#059669; --text:#ecfdf5; --muted:#86efac; --dim:#6b7280; --danger:#ef4444; --warn:#f59e0b; }
+  :root {
+    --bg:#050d0a;
+    --card:rgba(11, 25, 19, 0.92);
+    --border:rgba(212, 175, 55, 0.22);
+    --accent:#10b981;
+    --accent-d:#059669;
+    --gold:#e5c158;
+    --text:#ecfdf5;
+    --muted:#a7f3d0;
+    --dim:#6b7280;
+    --danger:#ef4444;
+    --warn:#f59e0b;
+  }
   * { box-sizing:border-box; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
-  body { margin:0; background:var(--bg); color:var(--text); min-height:100vh; padding-bottom:76px; }
+  body {
+    margin:0;
+    color:var(--text);
+    min-height:100vh;
+    padding-bottom:76px;
+    background-color:var(--bg);
+    background-image:
+      radial-gradient(circle at 50% -10%, rgba(16, 185, 129, 0.18), transparent 55%),
+      radial-gradient(circle at 85% 20%, rgba(229, 193, 88, 0.08), transparent 45%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 28px),
+      linear-gradient(180deg, #07140f 0%, #050c09 65%, #040907 100%);
+    background-attachment:fixed;
+  }
   .hidden { display:none !important; }
   .wrap { max-width:440px; margin:0 auto; padding:14px; }
-  .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .card {
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:14px;
+    padding:14px;
+    margin-bottom:12px;
+    box-shadow:0 10px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    backdrop-filter:blur(6px);
+  }
   h1,h2,h3,p { margin:0; }
-  .btn { width:100%; padding:11px 14px; border:none; border-radius:10px; font-weight:700; font-size:14px; cursor:pointer; background:var(--accent); color:#042f2e; }
+  .btn { width:100%; padding:11px 14px; border:none; border-radius:10px; font-weight:700; font-size:14px; cursor:pointer; background:linear-gradient(135deg,#10b981,#059669); color:#042f2e; }
   .btn:disabled { opacity:.5; cursor:not-allowed; }
-  .btn-sec { background:#132a20; color:var(--text); border:1px solid var(--border); }
+  .btn-sec { background:rgba(19,42,32,0.85); color:var(--text); border:1px solid var(--border); }
   .btn-sm { width:auto; padding:6px 10px; font-size:12px; border-radius:8px; }
-  input, select { width:100%; padding:11px 12px; border-radius:10px; border:1px solid var(--border); background:#07140e; color:var(--text); font-size:14px; margin-top:5px; margin-bottom:10px; outline:none; }
-  input:focus { border-color:var(--accent); }
-  label { font-size:12px; color:#a7f3d0; font-weight:600; display:block; }
+  input, select { width:100%; padding:11px 12px; border-radius:10px; border:1px solid rgba(27,59,45,0.95); background:rgba(7,20,14,0.9); color:var(--text); font-size:14px; margin-top:5px; margin-bottom:10px; outline:none; }
+  input:focus { border-color:var(--gold); }
+  label { font-size:12px; color:var(--muted); font-weight:600; display:block; }
   .tabs { display:flex; gap:6px; margin-bottom:12px; }
-  .tab { flex:1; min-width:0; padding:8px 6px; border-radius:10px; border:1px solid var(--border); background:#07140e; color:#a7f3d0; font-weight:600; cursor:pointer; text-align:center; font-size:12px; white-space:nowrap; }
-  .tab.active { background:var(--accent); color:#042f2e; border-color:var(--accent); }
-  .hdr { position:sticky; top:0; z-index:20; background:rgba(6,16,12,.95); border-bottom:1px solid var(--border); padding:10px 14px; display:flex; align-items:center; justify-content:space-between; max-width:440px; margin:0 auto; }
-  .pill { background:#132a20; border:1px solid var(--border); padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; color:var(--muted); cursor:pointer; }
-  .marquee { background:#0d261b; border:1px solid var(--border); border-radius:10px; padding:8px 10px; font-size:12px; color:#a7f3d0; margin-bottom:12px; overflow:hidden; white-space:nowrap; }
+  .tab { flex:1; min-width:0; padding:8px 6px; border-radius:10px; border:1px solid var(--border); background:rgba(7,20,14,0.85); color:var(--muted); font-weight:600; cursor:pointer; text-align:center; font-size:12px; white-space:nowrap; }
+  .tab.active { background:linear-gradient(135deg,#10b981,#059669); color:#042f2e; border-color:transparent; }
+  .hdr { position:sticky; top:0; z-index:20; background:rgba(5,13,10,0.92); backdrop-filter:blur(8px); border-bottom:1px solid var(--border); padding:10px 14px; display:flex; align-items:center; justify-content:space-between; max-width:440px; margin:0 auto; }
+  .pill { background:rgba(19,42,32,0.85); border:1px solid var(--border); padding:5px 10px; border-radius:999px; font-size:12px; font-weight:700; color:var(--gold); cursor:pointer; }
+  .marquee { background:rgba(13,38,27,0.85); border:1px solid var(--border); border-radius:10px; padding:8px 10px; font-size:12px; color:var(--muted); margin-bottom:12px; overflow:hidden; white-space:nowrap; }
   .marquee span { display:inline-block; padding-left:100%; animation:mq 16s linear infinite; }
   @keyframes mq { 0%{transform:translateX(0)} 100%{transform:translateX(-100%)} }
-  .bal { font-size:28px; font-weight:800; color:var(--accent); margin:4px 0 8px; }
+  .bal { font-size:28px; font-weight:800; color:var(--gold); margin:4px 0 8px; }
   .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .qty-box { display:inline-flex; align-items:center; gap:8px; background:#07140e; border:1px solid var(--border); border-radius:8px; padding:4px 8px; }
-  .qty-btn { width:26px; height:26px; border:none; border-radius:6px; background:#132a20; color:var(--accent); font-weight:800; font-size:15px; cursor:pointer; }
+  .qty-box { display:inline-flex; align-items:center; gap:8px; background:rgba(7,20,14,0.9); border:1px solid var(--border); border-radius:8px; padding:4px 8px; }
+  .qty-btn { width:26px; height:26px; border:none; border-radius:6px; background:#132a20; color:var(--gold); font-weight:800; font-size:15px; cursor:pointer; }
   .qty-val { min-width:22px; text-align:center; font-weight:700; font-size:13px; }
-  .h-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12px; }
+  .h-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid rgba(27,59,45,0.65); font-size:12px; }
   .h-row:last-child { border-bottom:none; }
-  .bnav { position:fixed; bottom:0; left:0; right:0; background:#07140e; border-top:1px solid var(--border); display:flex; justify-content:space-around; padding:8px 4px; z-index:30; }
+  .bnav { position:fixed; bottom:0; left:0; right:0; background:rgba(5,13,10,0.95); backdrop-filter:blur(8px); border-top:1px solid var(--border); display:flex; justify-content:space-around; padding:8px 4px; z-index:30; }
   .bnav button { background:none; border:none; color:#9ca3af; font-size:11px; font-weight:600; cursor:pointer; padding:4px 8px; }
-  .bnav button.active { color:var(--accent); }
-  .fab { position:fixed; right:16px; bottom:74px; z-index:35; background:var(--accent); color:#042f2e; border:none; border-radius:999px; padding:11px 16px; font-weight:800; font-size:13px; cursor:pointer; box-shadow:0 6px 18px rgba(16,185,129,.35); }
+  .bnav button.active { color:var(--gold); }
+  .fab { position:fixed; right:16px; bottom:74px; z-index:35; background:linear-gradient(135deg,#10b981,#059669); color:#042f2e; border:1px solid rgba(229,193,88,0.45); border-radius:999px; padding:11px 16px; font-weight:800; font-size:13px; cursor:pointer; box-shadow:0 8px 22px rgba(0,0,0,0.45); }
   .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.78); z-index:60; display:flex; align-items:center; justify-content:center; padding:16px; }
-  .modal { background:var(--card); border:1px solid var(--border); border-radius:16px; width:100%; max-width:360px; padding:18px; max-height:85vh; overflow:auto; }
+  .modal { background:#0b1913; border:1px solid var(--border); border-radius:16px; width:100%; max-width:360px; padding:18px; max-height:85vh; overflow:auto; }
   .badge { font-size:11px; padding:3px 8px; border-radius:999px; font-weight:700; }
   .b-pending { background:#451a03; color:#fbbf24; }
   .b-approved { background:#064e3b; color:#6ee7b7; }
@@ -57,8 +89,8 @@
 <!-- AUTH SCREEN -->
 <div id="authScreen" class="wrap" style="padding-top:40px;">
   <div style="text-align:center;margin-bottom:22px;">
-    <h1 style="font-size:26px;color:var(--accent);letter-spacing:.3px;">Creama Ventures</h1>
-    <p style="font-size:13px;color:#a7f3d0;margin-top:4px;">Smart Investment & Daily Rewards</p>
+    <h1 style="font-size:26px;color:var(--gold);letter-spacing:.3px;">Creama Ventures</h1>
+    <p style="font-size:13px;color:var(--muted);margin-top:4px;">Smart Investment & Daily Rewards</p>
   </div>
   <div class="card">
     <div class="tabs">
@@ -102,7 +134,7 @@
     <div id="view-home">
       <div class="marquee"><span id="noticeTxt">Welcome to the platform!</span></div>
       <div class="card">
-        <p style="font-size:12px;color:#a7f3d0;">Available Wallet Balance</p>
+        <p style="font-size:12px;color:var(--muted);">Available Wallet Balance</p>
         <div class="bal">₹<span id="homeBal">0.00</span></div>
         <div class="grid3">
           <button class="btn btn-sm" onclick="showTab('deposit')">Deposit</button>
@@ -128,7 +160,7 @@
     <div id="view-deposit" class="hidden">
       <div class="card" style="text-align:center;">
         <h3 style="font-size:15px;">Scan QR to Deposit</h3>
-        <p style="font-size:11px;color:#a7f3d0;margin:4px 0;">Minimum deposit: <b>₹300</b></p>
+        <p style="font-size:11px;color:var(--muted);margin:4px 0;">Minimum deposit: <b>₹300</b></p>
         <div id="qrContainer" style="margin:8px 0;color:#9ca3af;font-size:12px;">QR not uploaded yet by Admin.</div>
         <div id="qrTypeLbl" style="font-size:11px;color:#6ee7b7;"></div>
       </div>
@@ -181,8 +213,8 @@
     <div id="view-profile" class="hidden">
       <div class="card">
         <h3 id="pName" style="font-size:16px;"></h3>
-        <p style="font-size:13px;color:#a7f3d0;margin:4px 0;">Phone: <span id="pPhone"></span></p>
-        <p style="font-size:13px;color:#a7f3d0;">UID: <b id="pUid"></b></p>
+        <p style="font-size:13px;color:var(--muted);margin:4px 0;">Phone: <span id="pPhone"></span></p>
+        <p style="font-size:13px;color:var(--muted);">UID: <b id="pUid"></b></p>
         <button class="btn btn-sec btn-sm" style="margin-top:8px;" onclick="copyRef()">Copy Referral Link</button>
       </div>
 
@@ -228,7 +260,7 @@
       <h3>Official Support</h3>
       <button class="btn btn-sec btn-sm" onclick="closeModal('supportModal')">X</button>
     </div>
-    <p style="font-size:13px;color:#a7f3d0;margin-bottom:14px;">Updates aur instant help ke liye connect karein:</p>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:14px;">Updates aur instant help ke liye connect karein:</p>
     <a id="waLink" href="#" target="_blank" rel="noopener" class="btn" style="display:block;text-align:center;text-decoration:none;background:#16a34a;color:#fff;margin-bottom:10px;">WhatsApp Support</a>
     <a id="tgLink" href="#" target="_blank" rel="noopener" class="btn" style="display:block;text-align:center;text-decoration:none;background:#0284c7;color:#fff;">Telegram Channel</a>
   </div>
@@ -419,9 +451,9 @@ async function loadPlans(){
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <b>${p.name}</b>
-          <b style="color:var(--accent);">₹${p.price} / unit</b>
+          <b style="color:var(--gold);">₹${p.price} / unit</b>
         </div>
-        <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">
+        <p style="font-size:12px;color:var(--muted);margin:6px 0;">
           Daily: ${p.daily_pct}% (₹${dailyOne.toFixed(2)}/unit/day) • ${p.duration_days} Days Cycle
         </p>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
@@ -465,14 +497,14 @@ async function loadPlans(){
     return `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;">
         <b>${i.product_name}</b>
-        <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:${isMatured?'#064e3b':'#132a20'};color:${isMatured?'#6ee7b7':'#a7f3d0'};">
+        <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:${isMatured?'#064e3b':'#132a20'};color:${isMatured?'#6ee7b7':'var(--gold)'};">
           ${isMatured ? 'Matured' : remDays + 'd left'}
         </span>
       </div>
       <div style="background:#07140e;border:1px solid var(--border);border-radius:999px;height:7px;overflow:hidden;margin:8px 0 6px;">
         <div style="width:${pctDone}%;height:100%;background:var(--accent);"></div>
       </div>
-      <div style="display:flex;justify-content:space-between;font-size:11px;color:#a7f3d0;">
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
         <span>Cycle: Day ${claimed}/${duration} (${pctDone}%)</span>
         <span>Daily: ₹${i.daily_reward}</span>
       </div>
