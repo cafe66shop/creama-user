@@ -339,18 +339,29 @@ async function loadQR(){
 }
 async function submitDeposit(e){
   e.preventDefault();
-  const amt=Number(dAmt.value), utr=dUtr.value.trim(), file=dFile.files[0];
-  if(amt<300) return toast('Min deposit ₹300');
-  dBtn.disabled=true; dBtn.textContent='Uploading...';
-  let shot='';
-  if(file){
-    const path=`deposits/${currentUser.uid}_${Date.now()}.jpg`;
-    const {error:upErr}=await sb.storage.from('uploads').upload(path,file);
-    if(!upErr) shot=sb.storage.from('uploads').getPublicUrl(path).data.publicUrl;
+  const amt = Number(dAmt.value), utr = dUtr.value.trim(), file = dFile.files[0];
+  if(isNaN(amt) || amt < 300) return toast('Min deposit ₹300');
+  if(!/^\d{12}$/.test(utr)) return toast('Exact 12-digit numeric UTR daalein');
+
+  dBtn.disabled = true; dBtn.textContent = 'Checking...';
+  const { data: dup } = await sb.from('deposits').select('id').eq('utr', utr).maybeSingle();
+  if(dup){
+    dBtn.disabled = false; dBtn.textContent = 'Submit Deposit Request';
+    return toast('Ye UTR pehle hi use ho chuka hai!');
   }
-  const {error}=await sb.from('deposits').insert({uid:currentUser.uid,amount:amt,utr,screenshot_url:shot,qr_type:currentUser.custom_qr_url?'custom':'global',status:'pending'});
-  dBtn.disabled=false; dBtn.textContent='Submit Deposit Request';
-  if(error) return toast(error.message);
+
+  let shot = '';
+  if(file){
+    const path = `deposits/${currentUser.uid}_${Date.now()}.jpg`;
+    const { error: upErr } = await sb.storage.from('uploads').upload(path, file);
+    if(!upErr) shot = sb.storage.from('uploads').getPublicUrl(path).data.publicUrl;
+  }
+  const { error } = await sb.from('deposits').insert({
+    uid: currentUser.uid, amount: Number(amt.toFixed(2)), utr,
+    screenshot_url: shot, qr_type: currentUser.custom_qr_url ? 'custom' : 'global', status: 'pending'
+  });
+  dBtn.disabled = false; dBtn.textContent = 'Submit Deposit Request';
+  if(error) return toast(error.message.includes('unique') ? 'Duplicate UTR allowed nahi hai!' : error.message);
   toast('Deposit submitted! Pending approval.'); e.target.reset();
 }
 async function submitWithdraw(e){
