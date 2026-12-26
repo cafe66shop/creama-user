@@ -33,6 +33,8 @@
   .qty-box { display:inline-flex; align-items:center; gap:8px; background:#07140e; border:1px solid var(--border); border-radius:8px; padding:4px 8px; }
   .qty-btn { width:26px; height:26px; border:none; border-radius:6px; background:#132a20; color:var(--accent); font-weight:800; font-size:15px; cursor:pointer; }
   .qty-val { min-width:22px; text-align:center; font-weight:700; font-size:13px; }
+  .h-row { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--border); font-size:12px; }
+  .h-row:last-child { border-bottom:none; }
   .bnav { position:fixed; bottom:0; left:0; right:0; background:#07140e; border-top:1px solid var(--border); display:flex; justify-content:space-around; padding:8px 4px; z-index:30; }
   .bnav button { background:none; border:none; color:#9ca3af; font-size:11px; font-weight:600; cursor:pointer; padding:4px 8px; }
   .bnav button.active { color:var(--accent); }
@@ -183,10 +185,18 @@
         <p style="font-size:13px;color:#a7f3d0;">UID: <b id="pUid"></b></p>
         <button class="btn btn-sec btn-sm" style="margin-top:8px;" onclick="copyRef()">Copy Referral Link</button>
       </div>
+
+      <!-- SEPARATE HISTORY TABS -->
       <div class="card">
-        <h3 style="font-size:14px;margin-bottom:8px;">Recent Ledger</h3>
-        <div id="ledgerList" style="font-size:12px;"></div>
+        <h3 style="font-size:14px;margin-bottom:8px;">Transaction History</h3>
+        <div class="tabs">
+          <div id="htDep" class="tab active" onclick="switchHistory('dep')">Deposit History</div>
+          <div id="htWd" class="tab" onclick="switchHistory('wd')">Withdraw History</div>
+        </div>
+        <div id="depHistoryBox"></div>
+        <div id="wdHistoryBox" class="hidden"></div>
       </div>
+
       <div class="card">
         <h3 style="font-size:14px;margin-bottom:8px;">Change Password</h3>
         <form onsubmit="changePass(event)">
@@ -245,13 +255,15 @@ const SUPABASE_URL = 'https://qwvefmjqapsfqqwwbjtv.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_5a1O_FEjev9VzLThYX5WEA_BeXxOmvk';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-let currentUser = null, appSettings = {}, wMethod = 'upi';
+let currentUser = null, appSettings = {}, wMethod = 'upi', histTab = 'dep';
 const planQty = {};
 
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),3200); }
 function openModal(id){ document.getElementById(id).classList.remove('hidden'); }
 function closeModal(id){ document.getElementById(id).classList.add('hidden'); }
 function copyText(txt,msg){ navigator.clipboard?.writeText(txt); toast(msg||'Copied!'); }
+function fmtDate(d){ return d ? new Date(d).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}) : '-'; }
+
 function switchAuth(m){
   document.getElementById('loginForm').classList.toggle('hidden',m!=='login');
   document.getElementById('regForm').classList.toggle('hidden',m!=='reg');
@@ -266,7 +278,7 @@ function showTab(t){
   if(t==='plans') loadPlans();
   if(t==='deposit') loadQR();
   if(t==='withdraw') checkWindow();
-  if(t==='profile') loadLedger();
+  if(t==='profile') loadHistory();
 }
 function switchW(m){
   wMethod=m;
@@ -274,6 +286,13 @@ function switchW(m){
   document.getElementById('wtBank').classList.toggle('active',m==='bank');
   document.getElementById('wUpiFields').classList.toggle('hidden',m!=='upi');
   document.getElementById('wBankFields').classList.toggle('hidden',m!=='bank');
+}
+function switchHistory(m){
+  histTab=m;
+  document.getElementById('htDep').classList.toggle('active',m==='dep');
+  document.getElementById('htWd').classList.toggle('active',m==='wd');
+  document.getElementById('depHistoryBox').classList.toggle('hidden',m!=='dep');
+  document.getElementById('wdHistoryBox').classList.toggle('hidden',m!=='wd');
 }
 function checkWindow(){
   const now=new Date(), ist=new Date(now.toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
@@ -403,7 +422,7 @@ async function loadPlans(){
           <b style="color:var(--accent);">₹${p.price} / unit</b>
         </div>
         <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">
-          Daily: ${p.daily_pct}% (₹${dailyOne.toFixed(2)}/unit/day) • ${p.duration_days} Days
+          Daily: ${p.daily_pct}% (₹${dailyOne.toFixed(2)}/unit/day) • ${p.duration_days} Days Cycle
         </p>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;">
           <div class="qty-box">
@@ -420,16 +439,55 @@ async function loadPlans(){
 
   const {data:invs}=await sb.from('investments').select('*').eq('uid',currentUser.uid).order('created_at',{ascending:false});
   actCnt.textContent=invs?invs.length:0;
+
   const html=(invs&&invs.length)?invs.map(i=>{
-    const hrs=(Date.now()-new Date(i.last_claim_at).getTime())/36e5;
-    const can=hrs>=24 && i.days_claimed<i.duration_days;
+    const duration = Number(i.duration_days || 25);
+    const claimed = Number(i.days_claimed || 0);
+    const pctDone = Math.min(100, Math.round((claimed / duration) * 100));
+    const isMatured = claimed >= duration;
+
+    const startMs = new Date(i.created_at || Date.now()).getTime();
+    const maturityMs = startMs + duration * 86400000;
+    const remDays = Math.max(0, Math.ceil((maturityMs - Date.now()) / 86400000));
+
+    const startStr = new Date(startMs).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+    const matStr = new Date(maturityMs).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+
+    const lastClaimMs = new Date(i.last_claim_at || i.created_at || Date.now()).getTime();
+    const nextClaimMs = lastClaimMs + 86400000;
+    const remMs = nextClaimMs - Date.now();
+    const can = remMs <= 0 && !isMatured;
+
+    const remHrs = Math.floor(Math.max(0, remMs) / 3600000);
+    const remMins = Math.floor((Math.max(0, remMs) % 3600000) / 60000);
+    const timerTxt = isMatured ? 'Cycle Completed' : (can ? 'Ready to Claim' : `Next in ${remHrs}h ${remMins}m`);
+
     return `<div class="card">
-      <div style="display:flex;justify-content:space-between;"><b>${i.product_name}</b><span style="font-size:12px;color:#6ee7b7;">Day ${i.days_claimed}/${i.duration_days}</span></div>
-      <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">Daily Reward: ₹${i.daily_reward}</p>
-      <button class="btn btn-sm" ${can?'':'disabled'} onclick="claimReward('${i.id}',${i.daily_reward},${i.days_claimed})">${can?'Claim ₹'+i.daily_reward:'Next claim after 24h'}</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <b>${i.product_name}</b>
+        <span style="font-size:11px;padding:2px 8px;border-radius:999px;background:${isMatured?'#064e3b':'#132a20'};color:${isMatured?'#6ee7b7':'#a7f3d0'};">
+          ${isMatured ? 'Matured' : remDays + 'd left'}
+        </span>
+      </div>
+      <div style="background:#07140e;border:1px solid var(--border);border-radius:999px;height:7px;overflow:hidden;margin:8px 0 6px;">
+        <div style="width:${pctDone}%;height:100%;background:var(--accent);"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:#a7f3d0;">
+        <span>Cycle: Day ${claimed}/${duration} (${pctDone}%)</span>
+        <span>Daily: ₹${i.daily_reward}</span>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:#9ca3af;margin:4px 0 8px;">
+        <span>Start: ${startStr}</span>
+        <span>Maturity: ${matStr}</span>
+      </div>
+      <button class="btn btn-sm" ${can?'':'disabled'} onclick="claimReward('${i.id}',${i.daily_reward},${claimed})">
+        ${can ? 'Claim ₹' + i.daily_reward : timerTxt}
+      </button>
     </div>`;
   }).join(''):'<div style="font-size:13px;color:#9ca3af;">No active plans yet.</div>';
-  myInvList.innerHTML=html; homeInvList.innerHTML=html;
+
+  myInvList.innerHTML=html;
+  homeInvList.innerHTML=html;
 }
 async function buyPlan(id,name,price,pct,days){
   await refreshUser();
@@ -454,11 +512,41 @@ async function claimReward(invId,reward,claimed){
   await sb.from('investments').update({days_claimed:claimed+1,last_claim_at:new Date().toISOString()}).eq('id',invId);
   await refreshUser(); loadPlans(); toast('Claimed ₹'+reward);
 }
-async function loadLedger(){
-  const {data:d}=await sb.from('deposits').select('amount,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(10);
-  const {data:w}=await sb.from('withdrawals').select('amount,method,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(10);
-  const rows=[...(d||[]).map(x=>({t:'Deposit',a:x.amount,s:x.status})),...(w||[]).map(x=>({t:'Withdraw ('+x.method.toUpperCase()+')',a:x.amount,s:x.status}))];
-  ledgerList.innerHTML=rows.length?rows.map(r=>`<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span>${r.t} ₹${r.a}</span><span class="badge b-${r.s}">${r.s}</span></div>`).join(''):'No transactions yet.';
+async function loadHistory(){
+  const [dRes, wRes] = await Promise.all([
+    sb.from('deposits').select('amount,utr,qr_type,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(25),
+    sb.from('withdrawals').select('amount,method,upi_id,bank_name,account_number,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(25)
+  ]);
+
+  const deps = dRes.data || [];
+  const wds = wRes.data || [];
+
+  depHistoryBox.innerHTML = deps.length
+    ? deps.map(d=>`<div class="h-row">
+        <div>
+          <b>₹${Number(d.amount).toFixed(2)}</b> • UTR: ${d.utr || '-'}<br>
+          <small style="color:#9ca3af;">${(d.qr_type||'global').toUpperCase()} QR • ${fmtDate(d.created_at)}</small>
+        </div>
+        <span class="badge b-${d.status}">${d.status}</span>
+      </div>`).join('')
+    : '<div style="font-size:12px;color:#9ca3af;padding:6px 0;">No deposit history yet.</div>';
+
+  wdHistoryBox.innerHTML = wds.length
+    ? wds.map(w=>{
+        const detail = w.method==='upi'
+          ? ('UPI: ' + (w.upi_id||'-'))
+          : ((w.bank_name||'Bank') + ' • ' + (w.account_number||''));
+        return `<div class="h-row">
+          <div>
+            <b>₹${Number(w.amount).toFixed(2)}</b> • ${(w.method||'upi').toUpperCase()}<br>
+            <small style="color:#9ca3af;">${detail} • ${fmtDate(w.created_at)}</small>
+          </div>
+          <span class="badge b-${w.status}">${w.status}</span>
+        </div>`;
+      }).join('')
+    : '<div style="font-size:12px;color:#9ca3af;padding:6px 0;">No withdrawal history yet.</div>';
+
+  switchHistory(histTab);
 }
 async function changePass(e){
   e.preventDefault();
