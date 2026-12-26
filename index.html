@@ -132,7 +132,7 @@
           <label>Deposit Amount (₹, Min 300)</label>
           <input id="dAmt" type="number" min="300" required placeholder="300" />
           <label>12-Digit UTR / Transaction ID</label>
-          <input id="dUtr" required placeholder="Enter UTR number" />
+          <input id="dUtr" required maxlength="12" pattern="[0-9]{12}" placeholder="Enter 12-digit numeric UTR" />
           <label>Payment Screenshot</label>
           <input id="dFile" type="file" accept="image/*" required />
           <button class="btn" type="submit" id="dBtn">Submit Deposit Request</button>
@@ -229,7 +229,7 @@
       <button class="btn btn-sec btn-sm" onclick="closeModal('termsModal')">X</button>
     </div>
     <ul style="font-size:12px;color:#d1fae5;padding-left:18px;line-height:1.6;">
-      <li>Minimum deposit is ₹300 with valid UTR and screenshot.</li>
+      <li>Minimum deposit is ₹300 with valid 12-digit UTR and screenshot.</li>
       <li>Minimum withdrawal is ₹200 (10:00 AM – 10:00 PM IST only).</li>
       <li>All deposit and withdrawal requests require manual Admin verification.</li>
       <li>Plan principal is non-refundable; rewards accrue daily as per active plan.</li>
@@ -339,37 +339,39 @@ async function loadQR(){
 }
 async function submitDeposit(e){
   e.preventDefault();
-  const amt = Number(dAmt.value), utr = dUtr.value.trim(), file = dFile.files[0];
-  if(isNaN(amt) || amt < 300) return toast('Min deposit ₹300');
+  const amt=Number(dAmt.value), utr=dUtr.value.trim(), file=dFile.files[0];
+  if(isNaN(amt) || amt<300) return toast('Min deposit ₹300');
   if(!/^\d{12}$/.test(utr)) return toast('Exact 12-digit numeric UTR daalein');
 
-  dBtn.disabled = true; dBtn.textContent = 'Checking...';
-  const { data: dup } = await sb.from('deposits').select('id').eq('utr', utr).maybeSingle();
+  dBtn.disabled=true; dBtn.textContent='Checking...';
+  const {data:dup}=await sb.from('deposits').select('id').eq('utr',utr).maybeSingle();
   if(dup){
-    dBtn.disabled = false; dBtn.textContent = 'Submit Deposit Request';
+    dBtn.disabled=false; dBtn.textContent='Submit Deposit Request';
     return toast('Ye UTR pehle hi use ho chuka hai!');
   }
 
-  let shot = '';
+  let shot='';
   if(file){
-    const path = `deposits/${currentUser.uid}_${Date.now()}.jpg`;
-    const { error: upErr } = await sb.storage.from('uploads').upload(path, file);
-    if(!upErr) shot = sb.storage.from('uploads').getPublicUrl(path).data.publicUrl;
+    dBtn.textContent='Uploading...';
+    const path=`deposits/${currentUser.uid}_${Date.now()}.jpg`;
+    const {error:upErr}=await sb.storage.from('uploads').upload(path,file);
+    if(!upErr) shot=sb.storage.from('uploads').getPublicUrl(path).data.publicUrl;
   }
-  const { error } = await sb.from('deposits').insert({
-    uid: currentUser.uid, amount: Number(amt.toFixed(2)), utr,
-    screenshot_url: shot, qr_type: currentUser.custom_qr_url ? 'custom' : 'global', status: 'pending'
+  const {error}=await sb.from('deposits').insert({
+    uid:currentUser.uid, amount:Number(amt.toFixed(2)), utr,
+    screenshot_url:shot, qr_type:currentUser.custom_qr_url?'custom':'global', status:'pending'
   });
-  dBtn.disabled = false; dBtn.textContent = 'Submit Deposit Request';
-  if(error) return toast(error.message.includes('unique') ? 'Duplicate UTR allowed nahi hai!' : error.message);
+  dBtn.disabled=false; dBtn.textContent='Submit Deposit Request';
+  if(error) return toast(error.message.includes('unique')?'Duplicate UTR allowed nahi hai!':error.message);
   toast('Deposit submitted! Pending approval.'); e.target.reset();
 }
 async function submitWithdraw(e){
   e.preventDefault();
   const amt=Number(wAmt.value);
-  if(amt<200) return toast('Min withdrawal ₹200');
+  if(isNaN(amt) || amt<200) return toast('Min withdrawal ₹200');
+  await refreshUser();
   if(amt>Number(currentUser.wallet_balance)) return toast('Insufficient balance');
-  const payload={uid:currentUser.uid,method:wMethod,amount:amt,status:'pending'};
+  const payload={uid:currentUser.uid,method:wMethod,amount:Number(amt.toFixed(2)),status:'pending'};
   if(wMethod==='upi'){ payload.upi_id=wUpiId.value.trim(); if(!payload.upi_id) return toast('Enter UPI ID'); }
   else { payload.holder_name=wHolder.value.trim(); payload.bank_name=wBank.value.trim(); payload.account_number=wAcc.value.trim(); payload.ifsc=wIfsc.value.trim(); if(!payload.account_number) return toast('Enter bank details'); }
   const {error}=await sb.from('withdrawals').insert(payload);
@@ -381,7 +383,7 @@ async function loadPlans(){
   plansList.innerHTML=(prods&&prods.length)?prods.map(p=>`
     <div class="card">
       <div style="display:flex;justify-content:space-between;"><b>${p.name}</b><b style="color:var(--accent);">₹${p.price}</b></div>
-      <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">Daily: ${p.daily_pct}% (₹${(p.price*p.daily_pct/100).toFixed(0)}/day) • ${p.duration_days} Days</p>
+      <p style="font-size:12px;color:#a7f3d0;margin:6px 0;">Daily: ${p.daily_pct}% (₹${(p.price*p.daily_pct/100).toFixed(2)}/day) • ${p.duration_days} Days</p>
       <button class="btn btn-sm" onclick="buyPlan('${p.id}','${p.name}',${p.price},${p.daily_pct},${p.duration_days})">Buy Plan</button>
     </div>`).join(''):'<div class="card" style="font-size:13px;color:#9ca3af;">No plans available yet.</div>';
 
@@ -399,14 +401,16 @@ async function loadPlans(){
   myInvList.innerHTML=html; homeInvList.innerHTML=html;
 }
 async function buyPlan(id,name,price,pct,days){
+  await refreshUser();
   if(Number(currentUser.wallet_balance)<price) return toast('Insufficient wallet balance');
-  const newBal=Number(currentUser.wallet_balance)-price;
+  const newBal=Number((Number(currentUser.wallet_balance)-Number(price)).toFixed(2));
   await sb.from('users').update({wallet_balance:newBal}).eq('uid',currentUser.uid);
-  await sb.from('investments').insert({uid:currentUser.uid,product_id:id,product_name:name,amount:price,daily_reward:price*pct/100,duration_days:days,days_claimed:0});
+  await sb.from('investments').insert({uid:currentUser.uid,product_id:id,product_name:name,amount:Number(price),daily_reward:Number((price*pct/100).toFixed(2)),duration_days:days,days_claimed:0});
   await refreshUser(); loadPlans(); toast('Plan Activated!');
 }
 async function claimReward(invId,reward,claimed){
-  const newBal=Number(currentUser.wallet_balance)+Number(reward);
+  await refreshUser();
+  const newBal=Number((Number(currentUser.wallet_balance)+Number(reward)).toFixed(2));
   await sb.from('users').update({wallet_balance:newBal}).eq('uid',currentUser.uid);
   await sb.from('investments').update({days_claimed:claimed+1,last_claim_at:new Date().toISOString()}).eq('id',invId);
   await refreshUser(); loadPlans(); toast('Claimed ₹'+reward);
