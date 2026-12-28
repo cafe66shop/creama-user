@@ -271,19 +271,29 @@
   </div>
 </div>
 
-<!-- TERMS MODAL -->
+<!-- ABOUT / TERMS MODAL -->
 <div id="termsModal" class="modal-bg hidden" onclick="if(event.target===this)closeModal('termsModal')">
-  <div class="modal">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-      <h3>Terms & Conditions</h3>
+  <div class="modal" style="max-width:400px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:8px;">
+      <h3 style="color:var(--gold);">About Creama Ventures</h3>
       <button class="btn btn-sec btn-sm" onclick="closeModal('termsModal')">X</button>
     </div>
-    <ul style="font-size:12px;color:#d1fae5;padding-left:18px;line-height:1.6;">
-      <li>Minimum deposit is ₹300 with valid 12-digit UTR and screenshot.</li>
-      <li>Minimum withdrawal is ₹200 (10:00 AM – 10:00 PM IST only).</li>
-      <li>All deposit and withdrawal requests require manual Admin verification.</li>
-      <li>Plan principal is non-refundable; rewards accrue daily as per active plan.</li>
-    </ul>
+    <div style="font-size:12px;color:#d1fae5;line-height:1.6;">
+      <p style="margin-bottom:10px;font-size:11px;color:var(--gold);font-weight:700;letter-spacing:0.5px;">ESTABLISHED 2011 • 15+ YEARS OF TRADING EXCELLENCE</p>
+      <p style="margin-bottom:12px;">Founded in 2011, Creama Ventures is a leading proprietary quant trading and venture management firm with over 15 years of unmatched market experience and ₹4,200+ Cr in cumulative trade volume.</p>
+      <b style="color:var(--accent);display:block;margin-top:10px;">Our Pillars:</b>
+      <ul style="padding-left:16px;margin:4px 0 12px;">
+        <li>15+ Years Legacy in Arbitrage & High-Frequency Trading.</li>
+        <li>Consistent daily yield returns backed by diversified market hedging.</li>
+        <li>3.2 Lakh+ active users trusted since day one.</li>
+      </ul>
+      <b style="color:var(--accent);display:block;margin-top:10px;">Guidelines:</b>
+      <ul style="padding-left:16px;margin:4px 0 8px;">
+        <li>Minimum deposit ₹300 with valid 12-digit UTR and screenshot.</li>
+        <li>Withdrawals open daily 10:00 AM – 10:00 PM IST (Min ₹200).</li>
+        <li>Rewards accrue daily as per active duration cycles.</li>
+      </ul>
+    </div>
   </div>
 </div>
 
@@ -294,6 +304,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null, appSettings = {}, wMethod = 'upi', histTab = 'dep';
 const planQty = {};
+const claimingIds = new Set();
 
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),3200); }
 function openModal(id){ document.getElementById(id).classList.remove('hidden'); }
@@ -513,6 +524,7 @@ async function loadPlans(){
     const nextClaimMs = lastClaimMs + 86400000;
     const remMs = nextClaimMs - Date.now();
     const can = remMs <= 0 && !isMatured;
+    const isBusy = claimingIds.has(i.id);
 
     const remHrs = Math.floor(Math.max(0, remMs) / 3600000);
     const remMins = Math.floor((Math.max(0, remMs) % 3600000) / 60000);
@@ -536,8 +548,8 @@ async function loadPlans(){
         <span>Start: ${startStr}</span>
         <span>Maturity: ${matStr}</span>
       </div>
-      <button class="btn btn-sm" ${can?'':'disabled'} onclick="claimReward('${i.id}',${i.daily_reward},${claimed})">
-        ${can ? 'Claim ₹' + i.daily_reward : timerTxt}
+      <button id="claim-btn-${i.id}" class="btn btn-sm" ${(can && !isBusy)?'':'disabled'} onclick="claimReward('${i.id}',${i.daily_reward},${claimed})">
+        ${isBusy ? 'Claiming...' : (can ? 'Claim ₹' + i.daily_reward : timerTxt)}
       </button>
     </div>`;
   }).join(''):'<div style="font-size:13px;color:#9ca3af;">No active plans yet.</div>';
@@ -561,12 +573,68 @@ async function buyPlan(id,name,price,pct,days){
   planQty[id]=1;
   await refreshUser(); loadPlans(); toast(`Activated ${qty}x ${name}!`);
 }
-async function claimReward(invId,reward,claimed){
-  await refreshUser();
-  const newBal=Number((Number(currentUser.wallet_balance)+Number(reward)).toFixed(2));
-  await sb.from('users').update({wallet_balance:newBal}).eq('uid',currentUser.uid);
-  await sb.from('investments').update({days_claimed:claimed+1,last_claim_at:new Date().toISOString()}).eq('id',invId);
-  await refreshUser(); loadPlans(); toast('Claimed ₹'+reward);
+async function claimReward(invId, reward, claimed){
+  if(claimingIds.has(invId)) return;
+  claimingIds.add(invId);
+
+  const btn = document.getElementById('claim-btn-' + invId);
+  if(btn){ btn.disabled = true; btn.textContent = 'Claiming...'; }
+
+  try {
+    const { data: rpcRes, error: rpcErr } = await sb.rpc('claim_investment_reward', {
+      p_inv_id: invId,
+      p_uid: currentUser.uid
+    });
+
+    if(!rpcErr){
+      if(!rpcRes?.ok){
+        toast(rpcRes?.message || 'Already claimed or not ready yet!');
+        await refreshUser();
+        await loadPlans();
+        return;
+      }
+      const paid = Number(rpcRes.reward ?? reward);
+      currentUser.wallet_balance = Number(rpcRes.new_balance ?? (Number(currentUser.wallet_balance) + paid));
+      hdrBal.textContent = Number(currentUser.wallet_balance).toFixed(0);
+      homeBal.textContent = Number(currentUser.wallet_balance).toFixed(2);
+      toast('Claimed ₹' + paid.toFixed(2));
+      loadPlans();
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const cutoffIso = new Date(Date.now() - 86400000).toISOString();
+    const { data: updatedInv, error: invErr } = await sb
+      .from('investments')
+      .update({ days_claimed: Number(claimed) + 1, last_claim_at: nowIso })
+      .eq('id', invId)
+      .eq('uid', currentUser.uid)
+      .eq('days_claimed', Number(claimed))
+      .lte('last_claim_at', cutoffIso)
+      .select()
+      .maybeSingle();
+
+    if(invErr || !updatedInv){
+      toast('Already claimed or 24h not completed!');
+      await loadPlans();
+      return;
+    }
+
+    const { data: freshUser } = await sb.from('users').select('wallet_balance').eq('uid', currentUser.uid).single();
+    const newBal = Number((Number(freshUser?.wallet_balance || 0) + Number(reward)).toFixed(2));
+    await sb.from('users').update({ wallet_balance: newBal }).eq('uid', currentUser.uid);
+
+    currentUser.wallet_balance = newBal;
+    hdrBal.textContent = newBal.toFixed(0);
+    homeBal.textContent = newBal.toFixed(2);
+    toast('Claimed ₹' + Number(reward).toFixed(2));
+    loadPlans();
+  } catch(err){
+    toast('Claim error: ' + err.message);
+    await loadPlans();
+  } finally {
+    claimingIds.delete(invId);
+  }
 }
 async function loadHistory(){
   const [dRes, wRes] = await Promise.all([
