@@ -78,7 +78,7 @@
   .fab { position:fixed; right:16px; bottom:74px; z-index:35; background:linear-gradient(135deg,#10b981,#059669); color:#042f2e; border:1px solid rgba(229,193,88,0.45); border-radius:999px; padding:11px 16px; font-weight:800; font-size:13px; cursor:pointer; box-shadow:0 8px 22px rgba(0,0,0,0.45); }
   .modal-bg { position:fixed; inset:0; background:rgba(0,0,0,.78); z-index:60; display:flex; align-items:center; justify-content:center; padding:16px; }
   .modal { background:#0b1913; border:1px solid var(--border); border-radius:16px; width:100%; max-width:360px; padding:18px; max-height:85vh; overflow:auto; }
-  .badge { font-size:11px; padding:3px 8px; border-radius:999px; font-weight:700; }
+  .badge { font-size:11px; padding:3px 8px; border-radius:999px; font-weight:700; display:inline-block; }
   .b-pending { background:#451a03; color:#fbbf24; }
   .b-approved { background:#064e3b; color:#6ee7b7; }
   .b-rejected { background:#450a0a; color:#fca5a5; }
@@ -284,14 +284,14 @@
       <b style="color:var(--accent);display:block;margin-top:10px;">Our Pillars:</b>
       <ul style="padding-left:16px;margin:4px 0 12px;">
         <li>15+ Years Legacy in Arbitrage & High-Frequency Trading.</li>
-        <li>Consistent daily yield returns backed by diversified market hedging.</li>
+        <li>Consistent daily yield returns auto-credited to your wallet.</li>
         <li>3.2 Lakh+ active users trusted since day one.</li>
       </ul>
       <b style="color:var(--accent);display:block;margin-top:10px;">Guidelines:</b>
       <ul style="padding-left:16px;margin:4px 0 8px;">
         <li>Minimum deposit ₹300 with valid 12-digit UTR and screenshot.</li>
         <li>Withdrawals open daily 10:00 AM – 10:00 PM IST (Min ₹200).</li>
-        <li>Rewards accrue daily as per active duration cycles.</li>
+        <li>Daily rewards are automatically added every 24 hours.</li>
       </ul>
     </div>
   </div>
@@ -303,8 +303,8 @@ const SUPABASE_ANON_KEY = 'sb_publishable_5a1O_FEjev9VzLThYX5WEA_BeXxOmvk';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null, appSettings = {}, wMethod = 'upi', histTab = 'dep';
+let isSyncingRewards = false;
 const planQty = {};
-const claimingIds = new Set();
 
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),3200); }
 function openModal(id){ document.getElementById(id).classList.remove('hidden'); }
@@ -318,14 +318,15 @@ function switchAuth(m){
   document.getElementById('tabLogin').classList.toggle('active',m==='login');
   document.getElementById('tabReg').classList.toggle('active',m==='reg');
 }
-function showTab(t){
+async function showTab(t){
   ['home','plans','deposit','withdraw','profile'].forEach(k=>{
     document.getElementById('view-'+k).classList.toggle('hidden',k!==t);
     document.getElementById('nb-'+k).classList.toggle('active',k===t);
   });
-  if(t==='plans') loadPlans();
+  if(t==='home'){ await refreshUser(); loadPlans(); }
+  if(t==='plans'){ await refreshUser(); loadPlans(); }
   if(t==='deposit') loadQR();
-  if(t==='withdraw') checkWindow();
+  if(t==='withdraw'){ await refreshUser(); checkWindow(); }
   if(t==='profile') loadHistory();
 }
 function switchW(m){
@@ -384,20 +385,34 @@ async function enterApp(){
     const {data:s}=await sb.from('settings').select('*').eq('id',1).maybeSingle();
     if(s){ appSettings=s; document.getElementById('noticeTxt').textContent=s.notice||'Welcome!'; }
   } catch(e){}
-  await refreshUser();
-  loadPlans();
-  showTab('home');
+  await showTab('home');
 }
+
 async function refreshUser(){
   if(!currentUser) return;
+  if(!isSyncingRewards){
+    isSyncingRewards = true;
+    try {
+      const { data: res, error } = await sb.rpc('auto_credit_rewards', { p_uid: currentUser.uid });
+      if(!error && res && Number(res.added) > 0){
+        toast(`₹${Number(res.added).toFixed(2)} daily reward auto-added!`);
+      }
+    } catch(e){}
+    isSyncingRewards = false;
+  }
+
   const {data}=await sb.from('users').select('*').eq('uid',currentUser.uid).maybeSingle();
   if(data){
     currentUser=data;
-    hdrUid.textContent=data.uid; hdrBal.textContent=Number(data.wallet_balance||0).toFixed(0);
+    hdrUid.textContent=data.uid;
+    hdrBal.textContent=Number(data.wallet_balance||0).toFixed(0);
     homeBal.textContent=Number(data.wallet_balance||0).toFixed(2);
-    pName.textContent=data.name; pPhone.textContent=data.phone; pUid.textContent=data.uid;
+    pName.textContent=data.name;
+    pPhone.textContent=data.phone;
+    pUid.textContent=data.uid;
   }
 }
+
 async function loadQR(){
   await refreshUser();
   const url=currentUser.custom_qr_url||appSettings.global_qr_url||'';
@@ -522,13 +537,10 @@ async function loadPlans(){
 
     const lastClaimMs = new Date(i.last_claim_at || i.created_at || Date.now()).getTime();
     const nextClaimMs = lastClaimMs + 86400000;
-    const remMs = nextClaimMs - Date.now();
-    const can = remMs <= 0 && !isMatured;
-    const isBusy = claimingIds.has(i.id);
-
-    const remHrs = Math.floor(Math.max(0, remMs) / 3600000);
-    const remMins = Math.floor((Math.max(0, remMs) % 3600000) / 60000);
-    const timerTxt = isMatured ? 'Cycle Completed' : (can ? 'Ready to Claim' : `Next in ${remHrs}h ${remMins}m`);
+    const remMs = Math.max(0, nextClaimMs - Date.now());
+    const remHrs = Math.floor(remMs / 3600000);
+    const remMins = Math.floor((remMs % 3600000) / 60000);
+    const statusTxt = isMatured ? 'Completed • Paid' : `Auto-credits in ${remHrs}h ${remMins}m`;
 
     return `<div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -541,16 +553,14 @@ async function loadPlans(){
         <div style="width:${pctDone}%;height:100%;background:var(--accent);"></div>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--muted);">
-        <span>Cycle: Day ${claimed}/${duration} (${pctDone}%)</span>
+        <span>Credited: Day ${claimed}/${duration} (${pctDone}%)</span>
         <span>Total: ₹${totalExpected.toFixed(0)}</span>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:#9ca3af;margin:4px 0 8px;">
         <span>Start: ${startStr}</span>
         <span>Maturity: ${matStr}</span>
       </div>
-      <button id="claim-btn-${i.id}" class="btn btn-sm" ${(can && !isBusy)?'':'disabled'} onclick="claimReward('${i.id}',${i.daily_reward},${claimed})">
-        ${isBusy ? 'Claiming...' : (can ? 'Claim ₹' + i.daily_reward : timerTxt)}
-      </button>
+      <span class="badge ${isMatured ? 'b-approved' : 'b-pending'}">${statusTxt}</span>
     </div>`;
   }).join(''):'<div style="font-size:13px;color:#9ca3af;">No active plans yet.</div>';
 
@@ -572,69 +582,6 @@ async function buyPlan(id,name,price,pct,days){
   });
   planQty[id]=1;
   await refreshUser(); loadPlans(); toast(`Activated ${qty}x ${name}!`);
-}
-async function claimReward(invId, reward, claimed){
-  if(claimingIds.has(invId)) return;
-  claimingIds.add(invId);
-
-  const btn = document.getElementById('claim-btn-' + invId);
-  if(btn){ btn.disabled = true; btn.textContent = 'Claiming...'; }
-
-  try {
-    const { data: rpcRes, error: rpcErr } = await sb.rpc('claim_investment_reward', {
-      p_inv_id: invId,
-      p_uid: currentUser.uid
-    });
-
-    if(!rpcErr){
-      if(!rpcRes?.ok){
-        toast(rpcRes?.message || 'Already claimed or not ready yet!');
-        await refreshUser();
-        await loadPlans();
-        return;
-      }
-      const paid = Number(rpcRes.reward ?? reward);
-      currentUser.wallet_balance = Number(rpcRes.new_balance ?? (Number(currentUser.wallet_balance) + paid));
-      hdrBal.textContent = Number(currentUser.wallet_balance).toFixed(0);
-      homeBal.textContent = Number(currentUser.wallet_balance).toFixed(2);
-      toast('Claimed ₹' + paid.toFixed(2));
-      loadPlans();
-      return;
-    }
-
-    const nowIso = new Date().toISOString();
-    const cutoffIso = new Date(Date.now() - 86400000).toISOString();
-    const { data: updatedInv, error: invErr } = await sb
-      .from('investments')
-      .update({ days_claimed: Number(claimed) + 1, last_claim_at: nowIso })
-      .eq('id', invId)
-      .eq('uid', currentUser.uid)
-      .eq('days_claimed', Number(claimed))
-      .lte('last_claim_at', cutoffIso)
-      .select()
-      .maybeSingle();
-
-    if(invErr || !updatedInv){
-      toast('Already claimed or 24h not completed!');
-      await loadPlans();
-      return;
-    }
-
-    const { data: freshUser } = await sb.from('users').select('wallet_balance').eq('uid', currentUser.uid).single();
-    const newBal = Number((Number(freshUser?.wallet_balance || 0) + Number(reward)).toFixed(2));
-    await sb.from('users').update({ wallet_balance: newBal }).eq('uid', currentUser.uid);
-
-    currentUser.wallet_balance = newBal;
-    hdrBal.textContent = newBal.toFixed(0);
-    homeBal.textContent = newBal.toFixed(2);
-    toast('Claimed ₹' + Number(reward).toFixed(2));
-    loadPlans();
-  } catch(err){
-    toast('Claim error: ' + err.message);
-    await loadPlans();
-  } finally {
-    claimingIds.delete(invId);
-  }
 }
 async function loadHistory(){
   const [dRes, wRes] = await Promise.all([
