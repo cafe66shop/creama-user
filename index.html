@@ -116,7 +116,7 @@
       <input id="rPhone" required maxlength="10" pattern="[0-9]{10}" placeholder="e.g. 9876543210" />
       <label>Password</label>
       <input id="rPass" type="password" required minlength="4" placeholder="Min 4 characters" />
-      <label>Referral Code (Optional)</label>
+      <label>Referral / Agent Code (Optional)</label>
       <input id="rRef" placeholder="IG-XXXXXX" />
       <button class="btn" type="submit" id="rBtn">Create Account</button>
     </form>
@@ -223,15 +223,23 @@
         <button class="btn btn-sec btn-sm" style="margin-top:8px;" onclick="copyRef()">Copy Referral Link</button>
       </div>
 
+      <!-- BECOME AN AGENT -->
+      <div class="card" id="agentCard">
+        <h3 style="font-size:14px;color:var(--gold);margin-bottom:6px;">Become an Agent</h3>
+        <div id="agentBox" style="font-size:12px;color:var(--muted);">Loading...</div>
+      </div>
+
       <!-- SEPARATE HISTORY TABS -->
       <div class="card">
         <h3 style="font-size:14px;margin-bottom:8px;">Transaction History</h3>
         <div class="tabs">
-          <div id="htDep" class="tab active" onclick="switchHistory('dep')">Deposit History</div>
-          <div id="htWd" class="tab" onclick="switchHistory('wd')">Withdraw History</div>
+          <div id="htDep" class="tab active" onclick="switchHistory('dep')">Deposit</div>
+          <div id="htWd" class="tab" onclick="switchHistory('wd')">Withdraw</div>
+          <div id="htRew" class="tab" onclick="switchHistory('rew')">Rewards</div>
         </div>
         <div id="depHistoryBox"></div>
         <div id="wdHistoryBox" class="hidden"></div>
+        <div id="rewHistoryBox" class="hidden"></div>
       </div>
 
       <div class="card">
@@ -327,7 +335,7 @@ async function showTab(t){
   if(t==='plans'){ await refreshUser(); loadPlans(); }
   if(t==='deposit') loadQR();
   if(t==='withdraw'){ await refreshUser(); checkWindow(); }
-  if(t==='profile') loadHistory();
+  if(t==='profile'){ await refreshUser(); loadHistory(); }
 }
 function switchW(m){
   wMethod=m;
@@ -340,8 +348,10 @@ function switchHistory(m){
   histTab=m;
   document.getElementById('htDep').classList.toggle('active',m==='dep');
   document.getElementById('htWd').classList.toggle('active',m==='wd');
+  document.getElementById('htRew').classList.toggle('active',m==='rew');
   document.getElementById('depHistoryBox').classList.toggle('hidden',m!=='dep');
   document.getElementById('wdHistoryBox').classList.toggle('hidden',m!=='wd');
+  document.getElementById('rewHistoryBox').classList.toggle('hidden',m!=='rew');
 }
 function checkWindow(){
   const now=new Date(), ist=new Date(now.toLocaleString('en-US',{timeZone:'Asia/Kolkata'}));
@@ -410,6 +420,17 @@ async function refreshUser(){
     pName.textContent=data.name;
     pPhone.textContent=data.phone;
     pUid.textContent=data.uid;
+
+    if(data.is_agent){
+      agentBox.innerHTML = `
+        <p style="margin-bottom:6px;">Status: <b style="color:var(--accent);">Verified Agent</b> • Commission: <b style="color:var(--gold);">${data.agent_pct ?? 20}%</b> of team daily income</p>
+        <p style="margin-bottom:8px;">Agent ID: <b>${data.uid}</b></p>
+        <button class="btn btn-sm" onclick="copyRef()">Copy Agent Referral Link</button>`;
+    } else {
+      agentBox.innerHTML = `
+        <p style="margin-bottom:8px;">Agent banein aur apni team ke daily income par <b>20% (admin adjustable)</b> auto-commission kamayein. Agent ID lene ke liye Admin Support se contact karein.</p>
+        <button class="btn btn-sec btn-sm" onclick="openSupport()">Apply for Agent ID</button>`;
+    }
   }
 }
 
@@ -468,14 +489,18 @@ function changeQty(id, delta){
   const cur = planQty[id] || 1;
   planQty[id] = Math.max(1, Math.min(100, cur + delta));
   const el = document.getElementById('qty-' + id);
+  const dailyEl = document.getElementById('daily-' + id);
   const tot = document.getElementById('tot-' + id);
   const ret = document.getElementById('ret-' + id);
   const price = Number(el?.dataset.price || 0);
   const pct = Number(el?.dataset.pct || 0);
   const days = Number(el?.dataset.days || 0);
+  const dailyOne = price * pct / 100;
+
   if(el) el.textContent = planQty[id];
+  if(dailyEl) dailyEl.textContent = (dailyOne * planQty[id]).toFixed(0);
   if(tot) tot.textContent = (price * planQty[id]).toFixed(0);
-  if(ret) ret.textContent = ((price * pct / 100) * days * planQty[id]).toFixed(0);
+  if(ret) ret.textContent = (dailyOne * days * planQty[id]).toFixed(0);
 }
 async function loadPlans(){
   const {data:prods}=await sb.from('products').select('*').eq('active',true).order('price');
@@ -502,7 +527,7 @@ async function loadPlans(){
           ${cornerImg}
         </div>
         <div class="meta-strip">
-          <div>Daily Reward<b>₹${(dailyOne * q).toFixed(0)}</b></div>
+          <div>Daily Reward<b>₹<span id="daily-${p.id}">${(dailyOne * q).toFixed(0)}</span></b></div>
           <div>Total Milega<b>₹<span id="ret-${p.id}">${totalReturn.toFixed(0)}</span></b></div>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:10px;">
@@ -584,13 +609,15 @@ async function buyPlan(id,name,price,pct,days){
   await refreshUser(); loadPlans(); toast(`Activated ${qty}x ${name}!`);
 }
 async function loadHistory(){
-  const [dRes, wRes] = await Promise.all([
+  const [dRes, wRes, rRes] = await Promise.all([
     sb.from('deposits').select('amount,utr,qr_type,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(25),
-    sb.from('withdrawals').select('amount,method,upi_id,bank_name,account_number,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(25)
+    sb.from('withdrawals').select('amount,method,upi_id,bank_name,account_number,status,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(25),
+    sb.from('reward_history').select('type,source_name,amount,days_count,created_at').eq('uid',currentUser.uid).order('created_at',{ascending:false}).limit(40)
   ]);
 
   const deps = dRes.data || [];
   const wds = wRes.data || [];
+  const rews = rRes.data || [];
 
   depHistoryBox.innerHTML = deps.length
     ? deps.map(d=>`<div class="h-row">
@@ -616,6 +643,19 @@ async function loadHistory(){
         </div>`;
       }).join('')
     : '<div style="font-size:12px;color:#9ca3af;padding:6px 0;">No withdrawal history yet.</div>';
+
+  rewHistoryBox.innerHTML = rews.length
+    ? rews.map(r=>{
+        const label = r.type === 'agent_bonus' ? 'Agent Bonus' : `Auto Credit (${r.days_count||1}d)`;
+        return `<div class="h-row">
+          <div>
+            <b style="color:var(--accent);">+₹${Number(r.amount).toFixed(2)}</b> • ${r.source_name || 'Reward'}<br>
+            <small style="color:#9ca3af;">${label} • ${fmtDate(r.created_at)}</small>
+          </div>
+          <span class="badge b-approved">credited</span>
+        </div>`;
+      }).join('')
+    : '<div style="font-size:12px;color:#9ca3af;padding:6px 0;">No auto-credit history yet.</div>';
 
   switchHistory(histTab);
 }
