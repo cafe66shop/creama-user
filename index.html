@@ -422,10 +422,27 @@ async function refreshUser(){
     pUid.textContent=data.uid;
 
     if(data.is_agent){
+      const { data: team } = await sb
+        .from('users')
+        .select('name, uid, phone, created_at')
+        .eq('referred_by', data.uid)
+        .order('created_at', { ascending: false });
+
+      const teamHtml = (team && team.length)
+        ? team.map(m => `<div class="h-row">
+            <div><b>${m.name}</b> • ${m.uid}<br><small style="color:#9ca3af;">${m.phone} • ${fmtDate(m.created_at)}</small></div>
+            <span class="badge b-approved">Active</span>
+          </div>`).join('')
+        : '<div style="font-size:12px;color:#9ca3af;padding:6px 0;">Abhi koi referred user nahi hai.</div>';
+
       agentBox.innerHTML = `
         <p style="margin-bottom:6px;">Status: <b style="color:var(--accent);">Verified Agent</b> • Commission: <b style="color:var(--gold);">${data.agent_pct ?? 20}%</b> of team daily income</p>
-        <p style="margin-bottom:8px;">Agent ID: <b>${data.uid}</b></p>
-        <button class="btn btn-sm" onclick="copyRef()">Copy Agent Referral Link</button>`;
+        <p style="margin-bottom:8px;">Agent ID: <b>${data.uid}</b> • Total Team: <b>${team ? team.length : 0}</b></p>
+        <button class="btn btn-sm" style="margin-bottom:10px;" onclick="copyRef()">Copy Agent Referral Link</button>
+        <div style="border-top:1px solid var(--border);padding-top:8px;">
+          <b style="font-size:12px;color:var(--gold);display:block;margin-bottom:4px;">My Team Users</b>
+          ${teamHtml}
+        </div>`;
     } else {
       agentBox.innerHTML = `
         <p style="margin-bottom:8px;">Agent banein aur apni team ke daily income par <b>20% (admin adjustable)</b> auto-commission kamayein. Agent ID lene ke liye Admin Support se contact karein.</p>
