@@ -312,6 +312,7 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 let currentUser = null, appSettings = {}, wMethod = 'upi', histTab = 'dep';
 let isSyncingRewards = false;
+let timerInterval = null;
 const planQty = {};
 
 function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),3200); }
@@ -395,6 +396,8 @@ async function enterApp(){
     const {data:s}=await sb.from('settings').select('*').eq('id',1).maybeSingle();
     if(s){ appSettings=s; document.getElementById('noticeTxt').textContent=s.notice||'Welcome!'; }
   } catch(e){}
+  if(timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(() => { if(currentUser) loadPlans(); }, 60000);
   await showTab('home');
 }
 
@@ -404,10 +407,15 @@ async function refreshUser(){
     isSyncingRewards = true;
     try {
       const { data: res, error } = await sb.rpc('auto_credit_rewards', { p_uid: currentUser.uid });
-      if(!error && res && Number(res.added) > 0){
+      if(error){
+        console.error('Auto-credit error:', error);
+        toast('Auto-credit error: ' + error.message);
+      } else if(res && Number(res.added) > 0){
         toast(`₹${Number(res.added).toFixed(2)} daily reward auto-added!`);
       }
-    } catch(e){}
+    } catch(e){
+      console.error('Auto-credit exception:', e);
+    }
     isSyncingRewards = false;
   }
 
